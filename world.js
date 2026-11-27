@@ -36,7 +36,7 @@ function createWorld() {
   const dot = (a,b) => a.reduce((sum,x,i) => sum + x*b[i], 0);
   const light = unit([-0.55, 0.84, 0.38]);
 
-  function terrain(x,z) {
+  function islandHeight(x,z) {
     const angle = Math.atan2(z,x);
     const edge = 67 + 5*Math.sin(angle*3+0.6) + 4*Math.cos(angle*5-0.4);
     const r = Math.hypot(x,z);
@@ -49,6 +49,46 @@ function createWorld() {
     const outcrop = 9*Math.exp(-((x+25)**2+(z+17)**2)/150) +
       7*Math.exp(-((x-26)**2+(z+13)**2)/190);
     return mix(basin, base + ridges + outcrop, smooth(14,23,crater));
+  }
+
+  // Select the western third of the land footprint, including its beach.
+  const plainEdgeOffset=z=>2.4*Math.sin(z*.094)+1.15*Math.sin(z*.21+.8);
+  const landColumns=[];
+  for(let z=-78;z<=78;z++) for(let x=-78;x<=78;x++){
+    if(islandHeight(x,z)>0) landColumns.push(x-plainEdgeOffset(z));
+  }
+  landColumns.sort((a,b)=>a-b);
+  const plainCut=landColumns[Math.floor(landColumns.length/3)];
+  const plainSide=(x,z)=>x-plainCut-plainEdgeOffset(z);
+  function terrain(x,z){
+    const hill=islandHeight(x,z);
+    const plain=Math.min(hill,4.7+.11*Math.sin(x*.17)*Math.cos(z*.19));
+    return mix(plain,hill,smooth(0,4.1,plainSide(x,z)));
+  }
+
+  // Each point gives the center, water level, and half-width of the channel.
+  const stream=[
+    [-7,-3.6,31.505,.82],[-10,-2.9,31.48,.95],[-12.5,-1.7,31.38,1.05],
+    [-15,-.3,31.18,1.17],[-17.4,.7,30.6,1.35],[-19.2,1.8,25.8,1.64],
+    [-20.4,2.5,16.4,1.75],[-21.9,3.3,5.05,1.92],[-24.5,4.7,3.93,2.45],
+    [-28,5.4,3.67,1.54],[-33,7.8,3.43,1.10],[-40,7.3,3.19,1.02],
+    [-47,5.1,2.90,1.08],[-53,6.1,2.49,1.19],[-57,8.3,1.52,1.34],
+    [-59,9.1,.49,1.52],[-60.6,9.4,.025,1.81],[-62,9.7,-.28,1.9]
+  ];
+  function streamNear(x,z){
+    let best=Infinity, level=0, width=0, fall=false;
+    for(let i=1;i<stream.length;i++){
+      const [ax,az,ay,aw]=stream[i-1], [bx,bz,by,bw]=stream[i];
+      const dx=bx-ax,dz=bz-az;
+      const t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz),0,1);
+      const distance=(x-ax-t*dx)**2+(z-az-t*dz)**2;
+      if(distance>=best) continue;
+      best=distance;
+      level=mix(ay,by,t);
+      width=mix(aw,bw,t);
+      fall=i>=4&&i<=8;
+    }
+    return [Math.sqrt(best),level,width,fall];
   }
 
   const turns = [[13,63],[17,55],[25,49],[26,43],[19,39],[10,40],
@@ -85,11 +125,14 @@ function createWorld() {
   }
   function ground(x,z) {
     const raw=terrain(x,z);
+    const [distance,level,width,fall]=streamNear(x,z);
+    const bed=fall?level-1.48:Math.min(raw,level-.76);
+    const carved=mix(bed,raw,smooth(width+.43,width+(fall?3.8:2.4),distance));
     const [dist, height]=pathNear(x,z);
-    return mix(height-.13,raw,smooth(1.12,3.8,dist));
+    return mix(height-.13,carved,smooth(1.12,3.8,dist));
   }
 
-  const terrainMesh=[], detail=[], lake=[], ocean=[], obstacles=[];
+  const terrainMesh=[], detail=[], lake=[], runningWater=[], ocean=[], obstacles=[];
   function tri(mesh,a,b,c,color,kind=0) {
     let normal=unit(cross(sub(b,a),sub(c,a)));
     if((kind===1 || kind===2) && normal[1]<0) normal=normal.map(x=>-x);
@@ -138,6 +181,8 @@ function createWorld() {
       const coast=sand.map((v,i)=>mix(shoreRock[i],v,smooth(.52,.88,slope)));
       color=color.map((v,i)=>mix(coast[i],v,smooth(1.1,4.4,y)));
     }
+    const [channel,,width,fall]=streamNear(x,z);
+    if(fall && channel<width+1.8 && slope<.8) color=cliff.map(v=>v*.82);
     if(pathNear(x,z)[0]<1.45 && y>1) color=trail;
     tri(terrainMesh,a,b,c,tint(color,.92+random()*.15));
   }
@@ -221,7 +266,8 @@ function createWorld() {
   for(let i=0;i<310;i++){
     const x=(random()-.5)*144,z=(random()-.5)*144;
     const y=ground(x,z);
-    if(y<1.7 || pathNear(x,z)[0]<2.05 || Math.hypot(x+1,z+4)<11.5) continue;
+    const [channel,,channelWidth]=streamNear(x,z);
+    if(channel<channelWidth+1.7 || y<1.7 || pathNear(x,z)[0]<2.05 || Math.hypot(x+1,z+4)<11.5) continue;
     const s=.75+random()*1.42;
     if(random()<.62 && y>5) {
       tree(x,y,z,s);
@@ -237,7 +283,7 @@ function createWorld() {
     const x=near?p.x+Math.cos(angle)*radius:(random()-.5)*142;
     const z=near?p.z+Math.sin(angle)*radius:(random()-.5)*142;
     const y=ground(x,z);
-    if(y<2.5 || pathNear(x,z)[0]<1.36 || Math.hypot(x+1,z+4)<10) continue;
+    if(streamNear(x,z)[0]<2.3 || y<2.5 || pathNear(x,z)[0]<1.36 || Math.hypot(x+1,z+4)<10) continue;
     if(i%5===0) fern(x,y-.11,z,.43+random()*.75,rgb(i%2?0x3e9667:0x8fc762));
     else {
       const c=rgb(flowers[Math.floor(random()*flowers.length)]);
@@ -265,12 +311,23 @@ function createWorld() {
   for(let i=0;i<17;i++){
     const a=i*TAU/17;
     const x=-1+Math.cos(a)*13.2,z=-4+Math.sin(a)*11.5;
-    if(pathNear(x,z)[0]<2.15) continue;
+    if(pathNear(x,z)[0]<2.15 || streamNear(x,z)[0]<3.3) continue;
     rock(detail,x,ground(x,z)-.28,z,1.45+random()*.9,1.18+random()*1.2,1.15,rgb(0x91a795),a);
   }
   const waterPlane=(mesh,x,y,z,r,kind)=>quad(mesh,[x-r,y,z-r],[x-r,y,z+r],[x+r,y,z+r],[x+r,y,z-r],[1,1,1],kind);
   waterPlane(ocean,0,0,0,1300,1);
   waterPlane(lake,-1,31.5,-4,13,2);
+
+  const ribbon=stream.map(([x,z,y,width],i)=>{
+    const before=stream[Math.max(0,i-1)], after=stream[Math.min(stream.length-1,i+1)];
+    const dx=after[0]-before[0], dz=after[1]-before[1], length=Math.hypot(dx,dz);
+    return [-1,1].map(side=>[x+side*dz*width/length,y,z-side*dx*width/length]);
+  });
+  for(let i=1;i<ribbon.length;i++){
+    const [a,b]=ribbon[i-1], [d,c]=ribbon[i];
+    const slope=(a[1]-d[1])/Math.hypot(a[0]-d[0],a[2]-d[2]);
+    quad(runningWater,a,b,c,d,[1,1,1],slope>1.1?4:3);
+  }
 
   function program(vertex,fragment,attributes,uniforms){
     const handle=gl.createProgram();
@@ -351,7 +408,16 @@ function createWorld() {
     ${atmosphere}
     void main(){
       vec3 c=hue;
-      if(material>.5){
+      if(material>2.5){
+        float cascading=step(3.5,material);
+        vec2 flow=vec2(pos.z*.81,mix(pos.x*.48,pos.y*.57,cascading));
+        flow.y+=time*mix(.35,2.3,cascading);
+        float threads=noise(vec2(flow.x*2.6,flow.y*.64));
+        float foam=smoothstep(.48,.85,threads+noise(flow*1.8)*.31);
+        c=mix(vec3(.16,.58,.61),vec3(.76,.95,.91),foam*mix(.54,.95,cascading));
+        float pool=1.-smoothstep(0.,3.2,length(pos.xz-vec2(-23.5,4.2)));
+        c=mix(c,vec3(.85,.98,.92),pool*foam*.77);
+      }else if(material>.5){
         vec2 p=pos.xz;
         float dist=length(eye-pos);
         float wave=sin(p.x*.53+p.y*.82+time*1.28+noise(p*.13)*6.)*.5+.5;
@@ -394,7 +460,7 @@ function createWorld() {
     return {handle,count};
   }
   const screenBuffer=buffer([-1,-1,3,-1,-1,3],2);
-  const meshes=[terrainMesh,detail,lake,ocean].map(mesh=>buffer(mesh,7));
+  const meshes=[terrainMesh,detail,lake,runningWater,ocean].map(mesh=>buffer(mesh,7));
   const explorer=Object.fromEntries(Object.entries(buildExplorer()).map(([part,vertices])=>[part,buffer(vertices,7)]));
   const identity=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
   function placeModel(x,y,z,heading=0,swing=0){
@@ -441,6 +507,10 @@ function createWorld() {
     chartContext.fillStyle=color;
     chartContext.fill();
   }
+  chartContext.strokeStyle="#79d8cf";
+  chartContext.lineWidth=2.6;
+  mapLine(chartContext,stream.map(([x,z])=>[x,z]));
+  chartContext.stroke();
   chartContext.strokeStyle="#f7dfa3";
   chartContext.lineWidth=2.5;
   mapLine(chartContext,route.map(p=>[p.x,p.z]));
@@ -454,7 +524,7 @@ function createWorld() {
   chartContext.textAlign="center";
   chartContext.fillText("N",128,20);
 
-  let walking=false, azimuth=.30, elevation=.54, zoom=174;
+  let walking=false, azimuth=-.55, elevation=.54, zoom=174;
   const landingIndex=route.findIndex(p=>p.y>1.55);
   const landing=route[landingIndex], uphill=route[landingIndex+6];
   let x=landing.x,z=landing.z,y=standingHeight(x,z);
@@ -634,7 +704,7 @@ function createWorld() {
     y=mix(y,standingHeight(x,z),Math.min(1,dt*24));
     walkPhase=(walkPhase+traveled*(keys.has("shift")?3:4.4))%TAU;
     stride=mix(stride,traveled>0?(keys.has("shift")?.94:.67):0,Math.min(1,dt*13));
-    const label=lakeDepth<14?"山顶天池":feet<5?"南岸":feet<25?"登山石阶":"山顶草甸";
+    const label=lakeDepth<14?"山顶天池":plainSide(x,z)<0?"西岸平原":feet<5?"南岸":feet<25?"登山石阶":"山顶草甸";
     const caption="浮岚岛 · "+label;
     if(location.textContent!==caption) location.textContent=caption;
     if(front||side) showMap();
