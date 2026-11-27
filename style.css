@@ -43,3 +43,4 @@ kbd{font:inherit;border:1px solid #fdf5df52;border-radius:4px;padding:2px 5px;ma
 @media(pointer:coarse){.mouse-zoom{display:none}.touch-zoom{display:inline}}
 
 @media(max-width:350px){.walking .brand span:last-child{display:none}.view-actions{gap:4px}}
+.bestiary-link{pointer-events:auto;display:table;color:#fff0c9;font-size:12px;margin:0 0 13px;text-underline-offset:4px}.bestiary-link span{margin-left:3px}

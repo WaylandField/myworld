@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>浮岚岛 · 战斗图鉴</title>
+<link rel="stylesheet" href="bestiary.css">
+<script defer src="bestiary-art.js"></script>
+<script defer src="bestiary.js"></script>
+</head>
+<body>
+<header><a href="index.html" class="brand"><b>✦</b> MIST ISLE</a><a href="index.html" class="back">← 返回浮岚岛</a></header>
+<main>
+  <div class="heading"><p>FIELD GUIDE / COMBAT</p><h1>战斗图鉴</h1></div>
+  <div class="layout">
+    <aside aria-label="角色列表" id="roster"></aside>
+    <section class="detail" aria-labelledby="name">
+      <div class="stage">
+        <canvas id="arena" role="img" aria-label="角色动作演示"></canvas>
+        <div class="caption"><p id="role"></p><h2 id="name"></h2><p id="description"></p></div>
+        <p id="status" role="status">待机</p>
+      </div>
+      <div class="actions" id="actions" role="group" aria-label="播放动作"></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
