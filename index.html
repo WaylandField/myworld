@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css">
 <script defer src="explorer.js"></script>
 <script defer src="ocean-life.js"></script>
+<script defer src="island-characters.js"></script>
 <script defer src="world.js"></script>
 </head>
 <body>
@@ -42,6 +43,7 @@
   <a class="bestiary-link" href="bestiary.html">战斗图鉴 <span aria-hidden="true">→</span></a>
   <button class="primary" id="explore">踏上岛屿 <span aria-hidden="true">↗</span></button>
 </main>
+<p id="encounter" role="status" hidden></p>
 <div class="map-panel">
   <div class="map-caption"><span class="status-dot"></span><span id="location">浮岚岛 · 全岛</span></div>
   <canvas id="map" width="256" height="256" aria-label="岛屿地图"></canvas>

@@ -133,6 +133,7 @@ function createWorld() {
   }
 
   const terrainMesh=[], detail=[], lake=[], runningWater=[], ocean=[], obstacles=[];
+  const nearHabitat=(x,z)=>islandCharacters.some(unit=>Math.hypot(x-unit.x,z-unit.z)<unit.radius+2.35);
   function tri(mesh,a,b,c,color,kind=0) {
     let normal=unit(cross(sub(b,a),sub(c,a)));
     if((kind===1 || kind===2) && normal[1]<0) normal=normal.map(x=>-x);
@@ -267,7 +268,7 @@ function createWorld() {
     const x=(random()-.5)*144,z=(random()-.5)*144;
     const y=ground(x,z);
     const [channel,,channelWidth]=streamNear(x,z);
-    if(channel<channelWidth+1.7 || y<1.7 || pathNear(x,z)[0]<2.05 || Math.hypot(x+1,z+4)<11.5) continue;
+    if(nearHabitat(x,z) || channel<channelWidth+1.7 || y<1.7 || pathNear(x,z)[0]<2.05 || Math.hypot(x+1,z+4)<11.5) continue;
     const s=.75+random()*1.42;
     if(random()<.62 && y>5) {
       tree(x,y,z,s);
@@ -519,6 +520,15 @@ function createWorld() {
   chartContext.beginPath();
   chartContext.ellipse(mapX(-1),mapY(-4),14,11,0,0,TAU);
   chartContext.fill();
+  for(const unit of islandCharacters){
+    chartContext.beginPath();
+    chartContext.arc(mapX(unit.x),mapY(unit.z),3.2,0,TAU);
+    chartContext.strokeStyle="#23372d";
+    chartContext.lineWidth=2;
+    chartContext.stroke();
+    chartContext.fillStyle=unit.color;
+    chartContext.fill();
+  }
   chartContext.fillStyle="#f1dfaf";
   chartContext.font="16px system-ui";
   chartContext.textAlign="center";
@@ -549,6 +559,7 @@ function createWorld() {
   const inspectButton=document.querySelector("#inspect");
   const firstPersonButton=document.querySelector("#first-person");
   const location=document.querySelector("#location");
+  const encounter=document.querySelector("#encounter");
   const coarse=matchMedia("(pointer: coarse)");
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -597,6 +608,7 @@ function createWorld() {
     firstPersonButton.hidden=!mode;
     if(inspecting) setInspecting(false);
     document.body.classList.toggle("walking",mode);
+    if(!mode) encounter.hidden=true;
     document.querySelector("#intro").hidden=mode;
     overviewButton.setAttribute("aria-pressed",String(!mode));
     walkButton.setAttribute("aria-pressed",String(mode));
@@ -707,6 +719,13 @@ function createWorld() {
     const label=lakeDepth<14?"山顶天池":plainSide(x,z)<0?"西岸平原":feet<5?"南岸":feet<25?"登山石阶":"山顶草甸";
     const caption="浮岚岛 · "+label;
     if(location.textContent!==caption) location.textContent=caption;
+    const nearby=islandCharacters.find(unit=>Math.hypot(x-unit.x,z-unit.z)<7.2);
+    encounter.hidden=!nearby;
+    if(nearby && encounter.dataset.unit!==nearby.id){
+      encounter.dataset.unit=nearby.id;
+      encounter.textContent=nearby.name;
+      encounter.style.setProperty("--encounter-color",nearby.color);
+    }
     if(front||side) showMap();
   }
 
@@ -737,6 +756,36 @@ function createWorld() {
   const drawOceanLife=buildOceanLife({
     tri,rgb,buffer,placeModel,drawMesh,gl,modelUniform:world.model,opacityUniform:world.opacity
   });
+
+  const characterModels=buildIslandCharacters({tri,rgb,buffer});
+  function drawIslandCharacters(time){
+    for(const [index,unit] of islandCharacters.entries()){
+      const phase=time*.76+index*1.2;
+      const px=unit.x+Math.sin(phase)*unit.radius;
+      const pz=unit.z+Math.sin(phase*.7)*unit.radius*.63;
+      const wave=Math.sin(time*2.35+index);
+      let py=ground(px,pz)+.07;
+      if(unit.id==="moth") py+=1.06+wave*.29;
+      else if(unit.id==="octopus") py=.08+wave*.10;
+      const body=placeModel(px,py,pz,unit.heading+Math.cos(phase)*.45);
+      const model=characterModels[unit.id];
+      gl.uniformMatrix4fv(world.model,false,body);
+      drawMesh(model.body);
+      for(const part of model.parts){
+        let turn=0, swing=0;
+        if(part.type==="step") swing=Math.sin(time*4.6+part.phase)*.18;
+        else if(part.type==="wing") turn=part.phase*Math.sin(time*11)*.76;
+        else if(part.type==="tail") turn=Math.sin(time*2.8+part.phase)*.26;
+        else if(part.type==="tentacle"){
+          turn=part.phase;
+          swing=Math.sin(time*4.1+part.phase)*.26;
+        }
+        const pose=placeModel(...part.pivot,turn,swing);
+        gl.uniformMatrix4fv(world.model,false,multiply(body,pose));
+        drawMesh(part.mesh);
+      }
+    }
+  }
 
   function drawExplorer(){
     const phase=Math.sin(walkPhase)*stride;
@@ -811,7 +860,9 @@ function createWorld() {
     gl.uniformMatrix4fv(world.model,false,identity);
     meshes.forEach(drawMesh);
     if(walking && !firstPerson) drawExplorer();
-    drawOceanLife(reduced.matches?0:now);
+    const motionTime=reduced.matches?0:now;
+    drawIslandCharacters(motionTime);
+    drawOceanLife(motionTime);
     requestAnimationFrame(draw);
   }
   showMap();
