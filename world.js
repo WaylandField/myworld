@@ -347,7 +347,7 @@ function createWorld() {
     varying vec3 pos, hue;
     varying float material;
     uniform vec3 eye;
-    uniform float time;
+    uniform float time, opacity;
     ${atmosphere}
     void main(){
       vec3 c=hue;
@@ -380,9 +380,10 @@ function createWorld() {
       }
       float d=length(eye-pos);
       c=mix(c,horizon,1.-exp(-pow(d*.00245,2.)));
-      gl_FragColor=vec4(c,1.);
+      float alpha=material<0.?-material*opacity:1.;
+      gl_FragColor=vec4(c,alpha);
     }
-  `,["point","color","kind"],["pv","model","eye","time"]);
+  `,["point","color","kind"],["pv","model","eye","time","opacity"]);
 
   function buffer(values,stride){
     const handle=gl.createBuffer();
@@ -458,17 +459,25 @@ function createWorld() {
   const landing=route[landingIndex], uphill=route[landingIndex+6];
   let x=landing.x,z=landing.z,y=standingHeight(x,z);
   let heading=Math.atan2(uphill.x-x,z-uphill.z);
-  let yaw=heading,pitch=-.24,walkPhase=0,stride=0,inspecting=false;
+  let yaw=heading,pitch=-.24,walkPhase=0,stride=0,inspecting=false,firstPerson=false;
   let viewWidth=0,viewHeight=0,currentTime=0;
   const pointers=new Map();
   const keys=new Set();
   const touch=document.querySelector("#touch");
   const controls=document.querySelector("#controls");
+  const viewRange=document.querySelector("#view-range");
+  const viewValue=document.querySelector("#view-value");
+  let viewScale=viewRange.valueAsNumber/100;
+  viewRange.addEventListener("input",()=>{
+    viewScale=viewRange.valueAsNumber/100;
+    viewValue.value=viewRange.value+"%";
+  });
   const orbitHelp='<span><kbd>拖动</kbd> 旋转视角</span><span class="mouse-zoom"><kbd>滚轮</kbd> 缩放</span><span class="touch-zoom"><kbd>双指</kbd> 缩放</span>';
   controls.innerHTML=orbitHelp;
   const overviewButton=document.querySelector("#overview");
   const walkButton=document.querySelector("#walk");
   const inspectButton=document.querySelector("#inspect");
+  const firstPersonButton=document.querySelector("#first-person");
   const location=document.querySelector("#location");
   const coarse=matchMedia("(pointer: coarse)");
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
@@ -489,6 +498,7 @@ function createWorld() {
     ctx.restore();
   }
   function setInspecting(active,resetCamera=true){
+    if(active && firstPerson) setFirstPerson(false);
     inspecting=active;
     inspectButton.setAttribute("aria-pressed",String(active));
     const label=active?"回到跟随视角":"查看阿汐正面";
@@ -501,11 +511,20 @@ function createWorld() {
   }
   inspectButton.onclick=()=>setInspecting(!inspecting);
 
+  function setFirstPerson(active){
+    if(active && inspecting) setInspecting(false);
+    firstPerson=active;
+    firstPersonButton.setAttribute("aria-pressed",String(active));
+    pitch=clamp(pitch,-1.09,active?1.09:.52);
+  }
+  firstPersonButton.onclick=()=>setFirstPerson(!firstPerson);
+
   function setWalking(mode){
     walking=mode;
     keys.clear();
     pointers.clear();
     inspectButton.hidden=!mode;
+    firstPersonButton.hidden=!mode;
     if(inspecting) setInspecting(false);
     document.body.classList.toggle("walking",mode);
     document.querySelector("#intro").hidden=mode;
@@ -513,7 +532,7 @@ function createWorld() {
     walkButton.setAttribute("aria-pressed",String(mode));
     touch.hidden=!mode||!coarse.matches;
     if(mode){
-      controls.innerHTML="<span><kbd>W A S D</kbd> 移动</span><span><kbd>拖动</kbd> 环顾</span><span><kbd>Shift</kbd> 奔跑</span><span><kbd>Esc</kbd> 总览</span>";
+      controls.innerHTML="<span><kbd>W A S D</kbd> 移动</span><span><kbd>拖动</kbd> 环顾</span><span><kbd>Shift</kbd> 奔跑</span><span><kbd>V</kbd> 视角</span><span><kbd>Esc</kbd> 总览</span>";
       canvas.focus({preventScroll:true});
     }else{
       controls.innerHTML=orbitHelp;
@@ -537,7 +556,14 @@ function createWorld() {
     if(!walking)return;
     const key=event.key.toLowerCase();
     if(key==="escape"){setWalking(false);overviewButton.focus();return;}
-    if(motionKeys.includes(key)){keys.add(key);event.preventDefault();}
+    if(key==="v" && !event.repeat){
+      setFirstPerson(!firstPerson);
+      event.preventDefault();
+    }
+    if(event.target!==viewRange && motionKeys.includes(key)){
+      keys.add(key);
+      event.preventDefault();
+    }
   });
   addEventListener("keyup",event=>keys.delete(event.key.toLowerCase()));
   addEventListener("blur",()=>keys.clear());
@@ -560,7 +586,7 @@ function createWorld() {
     if(walking){
       if(inspecting) setInspecting(false,false);
       yaw+=dx*.004;
-      pitch=clamp(pitch-dy*.004,-1.09,.52);
+      pitch=clamp(pitch-dy*.004,-1.09,firstPerson?1.09:.52);
     }else if(pointers.size===2){
       const other=[...pointers.entries()].find(([id])=>id!==event.pointerId)[1];
       const oldDistance=Math.hypot(previous[0]-other[0],previous[1]-other[1]);
@@ -638,6 +664,10 @@ function createWorld() {
     gl.drawArrays(gl.TRIANGLES,0,mesh.count);
   }
 
+  const drawOceanLife=buildOceanLife({
+    tri,rgb,buffer,placeModel,drawMesh,gl,modelUniform:world.model,opacityUniform:world.opacity
+  });
+
   function drawExplorer(){
     const phase=Math.sin(walkPhase)*stride;
     const bob=(1-Math.cos(walkPhase*2))*.075*stride;
@@ -668,8 +698,13 @@ function createWorld() {
     let eye,forward;
     if(walking){
       move(dt);
-      eye=followCamera();
-      forward=unit(sub([x,y+1.31,z],eye));
+      if(firstPerson){
+        eye=[x,y+1.91,z];
+        forward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];
+      }else{
+        eye=followCamera();
+        forward=unit(sub([x,y+1.31,z],eye));
+      }
     }else{
       eye=[Math.sin(azimuth)*Math.cos(elevation)*zoom,Math.sin(elevation)*zoom+13,
         Math.cos(azimuth)*Math.cos(elevation)*zoom];
@@ -679,7 +714,8 @@ function createWorld() {
     }
     const right=unit(cross(forward,[0,1,0]));
     const up=cross(right,forward);
-    const ly=walking?.56:wide?.44:.47*Math.max(1,1.08/(w/h));
+    const baseLens=walking?.56:wide?.44:.47*Math.max(1,1.08/(w/h));
+    const ly=baseLens*viewScale;
     const lx=ly*w/h;
     const view=[
       right[0],up[0],-forward[0],0,right[1],up[1],-forward[1],0,right[2],up[2],-forward[2],0,
@@ -704,7 +740,8 @@ function createWorld() {
     gl.uniform1f(world.time,reduced.matches?0:now%1200);
     gl.uniformMatrix4fv(world.model,false,identity);
     meshes.forEach(drawMesh);
-    if(walking) drawExplorer();
+    if(walking && !firstPerson) drawExplorer();
+    drawOceanLife(reduced.matches?0:now);
     requestAnimationFrame(draw);
   }
   showMap();

@@ -16,6 +16,12 @@ const fighters = [
 const canvas=document.querySelector("#arena"), ctx=canvas.getContext("2d");
 const roster=document.querySelector("#roster"), actions=document.querySelector("#actions");
 const status=document.querySelector("#status");
+const viewRange=document.querySelector("#view-range"), viewValue=document.querySelector("#view-value");
+let viewScale=100/viewRange.valueAsNumber;
+viewRange.addEventListener("input",()=>{
+  viewScale=100/viewRange.valueAsNumber;
+  viewValue.value=viewRange.value+"%";
+});
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 let fighter=fighters[0], animation=null, width=840, height=410, scale=1;
 
@@ -199,6 +205,11 @@ function frame(now){
       Math.cos(TAU*ease((t-.23)/.48)):1
   };
   backdrop(floor);
+  const center=width*.53;
+  ctx.save();
+  ctx.translate(center,floor);
+  ctx.scale(viewScale,viewScale);
+  ctx.translate(-center,-floor);
   const projectile=["water","ice","ink"].includes(move);
   const hit=projectile?pulse(t,.48,.57,.81):move==="fog"?0:Math.max(impact,secondClaw);
   if(move!=="heal") dummy(target,floor-1,hit,move==="ice"?pulse(t,.49,.64,1):0);
@@ -248,6 +259,7 @@ function frame(now){
     }
     ctx.restore();
   }
+  ctx.restore();
   requestAnimationFrame(frame);
 }
 choose(fighter);
