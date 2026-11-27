@@ -4,13 +4,13 @@ const fighters = [
   {id:"rex",name:"红色小暴龙",role:"近战",color:"#f69b6c",text:"暴脾气先亮爪，转身再甩尾。",moves:[
     ["利爪连击","向前连续挥爪","claw"],["旋身甩尾","横扫身前目标","tail"],["喷火","持续吐出烈焰","fire"]]},
   {id:"tri",name:"绿色小三角龙",role:"近战",color:"#b5cc80",text:"压低头盾，靠冲撞撕开阵线。",moves:[
-    ["尖角冲撞","低头蓄力突进","charge"],["转身后踢","转身用后腿踢击","kick"],["喷毒气","在目标身边扩散毒雾","poison"]]},
+    ["尖角冲撞","低头蓄力突进","charge"],["转身后踢","转身用后腿踢击","kick"],["喷毒气","在目标身边扩散毒雾","poison"],["震地重踏","抬脚重踏，震波沿地面击中目标","stomp"]]},
   {id:"moth",name:"小闪蝶",role:"近战",color:"#dab3f8",text:"翅风驱敌，鳞粉安抚整支小队。",moves:[
-    ["扇翅攻击","掀起近距离翅风","gust"],["全员疗伤","以鳞粉为五名队员疗伤","heal"]]},
+    ["扇翅攻击","掀起近距离翅风","gust"],["全员疗伤","以鳞粉为五名队员疗伤","heal"],["闪翼俯冲","腾空收翼，俯冲时拖出鳞粉光带","dive"]]},
   {id:"sauropod",name:"喷水长颈龙",role:"远程",color:"#9dded2",text:"从远处喷水，凝结水流冻结目标。",moves:[
-    ["喷水球","抛出水球并溅射","water"],["冰冻","让远处目标结冰","ice"]]},
+    ["喷水球","抛出水球并溅射","water"],["冰冻","让远处目标结冰","ice"],["激流喷射","蓄力后喷出连续水柱","torrent"]]},
   {id:"octopus",name:"小黑章鱼",role:"远程",color:"#c0b0df",text:"喷吐墨球，也能用黑雾掩盖自己。",moves:[
-    ["喷墨球","射出墨球并溅开","ink"],["黑雾掩盖","在自身周围释放遮蔽黑雾","fog"]]}
+    ["喷墨球","射出墨球并溅开","ink"],["黑雾掩盖","在自身周围释放遮蔽黑雾","fog"],["触腕连击","伸出两条触腕，交替抽击目标","lash"]]}
 ];
 
 const canvas=document.querySelector("#arena"), ctx=canvas.getContext("2d");
@@ -36,7 +36,7 @@ function choose(next){
   canvas.setAttribute("aria-label",next.name+"动作演示");
   roster.querySelectorAll("button").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.id===next.id)));
   actions.replaceChildren();
-  actions.style.gridTemplateColumns="repeat("+next.moves.length+",minmax(0,1fr))";
+  actions.dataset.count=next.moves.length;
   for(const move of next.moves){
     const button=document.createElement("button");
     button.className="action";
@@ -164,6 +164,51 @@ function healParty(floor,strength){
     burst(spot,y-40,38,"#d4ffae",strength,5);
   }
 }
+function drawSpecial(move,x,y,target,floor,t,unitScale){
+  if(move==="stomp"){
+    const wave=ease((t-.4)/.24);
+    const front=lerp(x+20,target,wave);
+    ctx.globalAlpha=pulse(t,.37,.51,.87);
+    for(let i=0;i<3;i++){
+      const radius=12+wave*35+i*12;
+      ellipse(front-i*14,floor,radius,radius*.23,"#e7bf7f45");
+    }
+    burst(front,floor-10,54,"#ffdb9d",wave,12);
+  }else if(move==="dive"){
+    const trail=pulse(t,.28,.47,.76);
+    ctx.globalAlpha=trail;
+    ctx.beginPath();
+    ctx.moveTo(x-105,y-115);
+    ctx.quadraticCurveTo(x-59,y-116,x+12,y-46);
+    ctx.strokeStyle="#e7c5ff";ctx.lineWidth=2+trail*5;ctx.stroke();
+    for(let i=0;i<9;i++) spark(x-12*i,y-57-i*7,3+i%3,"#fae4ff");
+    burst(target,floor-56,67,"#fae4ff",ease((t-.45)/.29),13);
+  }else if(move==="torrent"){
+    const startX=x+101*unitScale, startY=y-115*unitScale;
+    const flow=ease((t-.26)/.20);
+    const endX=lerp(startX,target,flow), endY=lerp(startY,floor-45,flow);
+    ctx.globalAlpha=pulse(t,.22,.46,.81);
+    ctx.beginPath();
+    ctx.moveTo(startX,startY);
+    ctx.quadraticCurveTo((startX+endX)/2,startY-25*flow,endX,endY);
+    ctx.strokeStyle="#5fdcf5";ctx.lineWidth=12;ctx.stroke();
+    ctx.strokeStyle="#e6fbff";ctx.lineWidth=3;ctx.stroke();
+    if(t>.43) burst(target,floor-45,68,"#a3eaff",ease((t-.43)/.32),18);
+  }else if(move==="lash"){
+    for(let i=0;i<2;i++){
+      const delay=i*.19, whip=pulse(t,.24+delay,.42+delay,.57+delay);
+      if(!whip) continue;
+      const tip=lerp(x+28,target,whip), baseY=y-21+i*11;
+      ctx.globalAlpha=whip;
+      ctx.beginPath();
+      ctx.moveTo(x+21,baseY);
+      ctx.bezierCurveTo(x+62,baseY+17,tip-42,floor-85+i*15,tip,floor-43+i*9);
+      ctx.strokeStyle="#795b9b";ctx.lineWidth=9;ctx.stroke();
+      ctx.strokeStyle="#cdb3ee";ctx.lineWidth=2;ctx.stroke();
+      burst(tip,floor-43+i*9,26,"#d6bbf8",whip,7);
+    }
+  }
+}
 function frame(now){
   const bounds=canvas.getBoundingClientRect();
   const pixelRatio=Math.min(devicePixelRatio,2);
@@ -187,20 +232,23 @@ function frame(now){
   const target=width*(range?.81:.72);
   const anticipation=pulse(t,0,.18,.42), impact=pulse(t,.25,.47,.72);
   const follow=pulse(t,.36,.67,.97);
+  const dive=move==="dive", stomp=move==="stomp", torrent=move==="torrent", lash=move==="lash";
   const advance=move==="charge"?pulse(t,.22,.47,.86)*(target-origin-54):
+    dive?pulse(t,.29,.49,.85)*(target-origin-34):
     ["claw","tail","kick","gust"].includes(move)?impact*24:0;
   const x=origin+advance-anticipation*(move?13:0);
   const idle=reducedMotion.matches?0:Math.sin(now*.003);
   const flutter=fighter.id==="moth";
-  const lifted=flutter?15+idle*6+(move==="heal"?follow*47:0):0;
+  const lifted=flutter?15+idle*6+(move==="heal"?follow*47:dive?pulse(t,.06,.29,.48)*104:0):
+    stomp?pulse(t,.12,.31,.45)*17:0;
   const y=floor-lifted+anticipation*5;
   const secondClaw=move==="claw"?pulse(t,.49,.62,.76):0;
   const pose={
-    lean:move?anticipation*-.13+impact*(move==="charge"?.23:.08):idle*.017,
+    lean:move?anticipation*-.13+impact*(dive?.48:move==="charge"?.23:.08):idle*.017,
     recoil:move?Math.max(anticipation,impact):0,
-    wing:move==="gust"?t*29:(reducedMotion.matches?0:now*.006),
+    wing:dive?Math.PI*impact:move==="gust"||lash?t*29:(reducedMotion.matches?0:now*.006),
     swing:move==="tail"?impact*1.9:move==="claw"?(impact+secondClaw)*1.25:0,
-    kick:move==="kick"?-follow*1.29:0,
+    kick:move==="kick"?-follow*1.29:stomp?-anticipation*.65:0,
     flip:move==="kick"?1-2*pulse(t,.25,.43,.84):move==="tail"?
       Math.cos(TAU*ease((t-.23)/.48)):1
   };
@@ -211,7 +259,9 @@ function frame(now){
   ctx.scale(viewScale,viewScale);
   ctx.translate(-center,-floor);
   const projectile=["water","ice","ink"].includes(move);
-  const hit=projectile?pulse(t,.48,.57,.81):move==="fog"?0:Math.max(impact,secondClaw);
+  const hit=stomp?pulse(t,.51,.63,.82):lash?Math.max(pulse(t,.38,.43,.48),pulse(t,.57,.62,.69)):
+    torrent?pulse(t,.44,.56,.81):projectile?pulse(t,.48,.57,.81):
+    move==="fog"?0:Math.max(impact,secondClaw);
   if(move!=="heal") dummy(target,floor-1,hit,move==="ice"?pulse(t,.49,.64,1):0);
   ellipse(x,floor+4,75,13,"#171b1457");
   const unitScale=width===610?.93:1.14;
@@ -219,7 +269,9 @@ function frame(now){
   if(move){
     ctx.save();
     ctx.globalAlpha=Math.min(1,follow*2.7);
-    if(["claw","tail","gust"].includes(move)){
+    if(stomp||dive||torrent||lash){
+      drawSpecial(move,x,y,target,floor,t,unitScale);
+    }else if(["claw","tail","gust"].includes(move)){
       ctx.globalAlpha=Math.min(1,(impact+secondClaw+follow*.38)*1.5);
       strike(target-16,floor-55,t,move==="gust"?"#f6d7fb":"#ffc992",move!=="claw");
     }else if(["charge","kick"].includes(move)){

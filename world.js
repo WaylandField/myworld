@@ -540,6 +540,8 @@ function createWorld() {
   let x=landing.x,z=landing.z,y=standingHeight(x,z);
   let heading=Math.atan2(uphill.x-x,z-uphill.z);
   let yaw=heading,pitch=-.24,walkPhase=0,stride=0,inspecting=false,firstPerson=false;
+  let followingHeading=false;
+  let cameraYaw=yaw, movementYaw=null, cameraDistance=4.8;
   let viewWidth=0,viewHeight=0,currentTime=0;
   const pointers=new Map();
   const keys=new Set();
@@ -558,6 +560,7 @@ function createWorld() {
   const walkButton=document.querySelector("#walk");
   const inspectButton=document.querySelector("#inspect");
   const firstPersonButton=document.querySelector("#first-person");
+  const followHeadingButton=document.querySelector("#follow-heading");
   const location=document.querySelector("#location");
   const encounter=document.querySelector("#encounter");
   const coarse=matchMedia("(pointer: coarse)");
@@ -580,6 +583,7 @@ function createWorld() {
   }
   function setInspecting(active,resetCamera=true){
     if(active && firstPerson) setFirstPerson(false);
+    if(active && followingHeading) setFollowingHeading(false);
     inspecting=active;
     inspectButton.setAttribute("aria-pressed",String(active));
     const label=active?"回到跟随视角":"查看阿汐正面";
@@ -592,6 +596,16 @@ function createWorld() {
   }
   inspectButton.onclick=()=>setInspecting(!inspecting);
 
+  function setFollowingHeading(active){
+    if(active && inspecting) setInspecting(false);
+    if(active) cameraYaw=yaw;
+    else yaw=cameraYaw;
+    movementYaw=null;
+    followingHeading=active;
+    followHeadingButton.setAttribute("aria-pressed",String(active));
+  }
+  followHeadingButton.onclick=()=>setFollowingHeading(!followingHeading);
+
   function setFirstPerson(active){
     if(active && inspecting) setInspecting(false);
     firstPerson=active;
@@ -602,10 +616,13 @@ function createWorld() {
 
   function setWalking(mode){
     walking=mode;
+    movementYaw=null;
+    cameraDistance=4.8;
     keys.clear();
     pointers.clear();
     inspectButton.hidden=!mode;
     firstPersonButton.hidden=!mode;
+    followHeadingButton.hidden=!mode;
     if(inspecting) setInspecting(false);
     document.body.classList.toggle("walking",mode);
     if(!mode) encounter.hidden=true;
@@ -667,7 +684,7 @@ function createWorld() {
     const dx=current[0]-previous[0],dy=current[1]-previous[1];
     if(walking){
       if(inspecting) setInspecting(false,false);
-      yaw+=dx*.004;
+      if(!followingHeading) yaw+=dx*.004;
       pitch=clamp(pitch-dy*.004,-1.09,firstPerson?1.09:.52);
     }else if(pointers.size===2){
       const other=[...pointers.entries()].find(([id])=>id!==event.pointerId)[1];
@@ -695,9 +712,13 @@ function createWorld() {
     const front=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
     const side=Number(keys.has("d")||keys.has("arrowright"))-Number(keys.has("a")||keys.has("arrowleft"));
     if(inspecting && (front || side)) setInspecting(false);
+    if(!front && !side) movementYaw=null;
+    // Hold the input axes until movement stops, so the turning camera cannot steer held keys.
+    if(followingHeading && (front || side)) movementYaw??=cameraYaw;
+    const direction=followingHeading?(movementYaw??cameraYaw):yaw;
     const speed=(keys.has("shift")?13:7)*dt/(Math.hypot(front,side)||1);
-    const nx=x+(Math.sin(yaw)*front+Math.cos(yaw)*side)*speed;
-    const nz=z+(-Math.cos(yaw)*front+Math.sin(yaw)*side)*speed;
+    const nx=x+(Math.sin(direction)*front+Math.cos(direction)*side)*speed;
+    const nz=z+(-Math.cos(direction)*front+Math.sin(direction)*side)*speed;
     const h=ground(nx,nz);
     let traveled=0;
     if((front||side)&&h>.42&&h-ground(x,z)<2.6*speed+.05){
@@ -705,9 +726,7 @@ function createWorld() {
         (nx-o.x)**2+(nz-o.z)**2<(x-o.x)**2+(z-o.z)**2);
       if(!blocked){
         traveled=Math.hypot(nx-x,nz-z);
-        const desired=Math.atan2(nx-x,z-nz);
-        const delta=Math.atan2(Math.sin(desired-heading),Math.cos(desired-heading));
-        heading+=delta*Math.min(1,dt*18);
+        if(traveled>0) heading=Math.atan2(nx-x,z-nz);
         x=nx;z=nz;
       }
     }
@@ -729,19 +748,32 @@ function createWorld() {
     if(front||side) showMap();
   }
 
-  function followCamera(){
+  function followCamera(viewYaw,dt){
     const target=[x,y+1.31,z];
-    const backward=[-Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
-    let distance=4.8;
-    for(let d=.65;d<distance;d+=.21){
+    const backward=[-Math.sin(viewYaw)*Math.cos(pitch),-Math.sin(pitch),Math.cos(viewYaw)*Math.cos(pitch)];
+    const maxDistance=4.8;
+    function clearsTerrain(d){
       const cx=target[0]+backward[0]*d, cz=target[2]+backward[2]*d;
       const cy=target[1]+backward[1]*d;
-      if(cy<Math.max(ground(cx,cz),0)+.37){
-        distance=Math.max(1.5,d-.24);
+      return cy>=Math.max(ground(cx,cz),0)+.37;
+    }
+    let clearDistance=0;
+    for(let d=.2;;d=Math.min(d+.2,maxDistance)){
+      if(!clearsTerrain(d)){
+        let blockedDistance=d;
+        for(let i=0;i<5;i++){
+          const middle=(clearDistance+blockedDistance)*.5;
+          if(clearsTerrain(middle)) clearDistance=middle;
+          else blockedDistance=middle;
+        }
         break;
       }
+      clearDistance=d;
+      if(d===maxDistance) break;
     }
-    return target.map((v,i)=>v+backward[i]*distance);
+    const safeDistance=Math.max(.05,clearDistance);
+    cameraDistance=Math.min(safeDistance,mix(cameraDistance,safeDistance,1-Math.exp(-6*dt)));
+    return target.map((v,i)=>v+backward[i]*cameraDistance);
   }
 
   function drawMesh(mesh){
@@ -817,11 +849,16 @@ function createWorld() {
     let eye,forward;
     if(walking){
       move(dt);
+      if(followingHeading){
+        const turn=Math.atan2(Math.sin(heading-cameraYaw),Math.cos(heading-cameraYaw));
+        cameraYaw+=clamp(turn,-5*dt,5*dt);
+      }
+      const viewYaw=followingHeading?cameraYaw:yaw;
       if(firstPerson){
         eye=[x,y+1.91,z];
-        forward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)];
+        forward=[Math.sin(viewYaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(viewYaw)*Math.cos(pitch)];
       }else{
-        eye=followCamera();
+        eye=followCamera(viewYaw,dt);
         forward=unit(sub([x,y+1.31,z],eye));
       }
     }else{

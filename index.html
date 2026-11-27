@@ -21,6 +21,11 @@
     <button id="walk" aria-pressed="false">步行探索</button>
   </div>
   <div class="view-actions">
+    <button id="follow-heading" class="icon-button" aria-label="视角跟随角色朝向" title="视角跟随角色朝向" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+        <path d="m12 3 7 16-7-4-7 4 7-16Z"/>
+      </svg>
+    </button>
     <button id="first-person" class="icon-button" aria-label="第一人称视角" title="第一人称视角 (V)" aria-pressed="false" hidden>
       <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
         <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/>
@@ -50,7 +55,7 @@
 </div>
 <div class="view-range">
   <label for="view-range">视野范围</label>
-  <input id="view-range" type="range" min="75" max="135" step="5" value="100">
+  <input id="view-range" type="range" min="75" max="165" step="5" value="100">
   <output id="view-value" for="view-range">100%</output>
 </div>
 <div class="controls" id="controls"><span><kbd>拖动</kbd> 旋转视角</span><span><kbd>滚轮</kbd> 拉近 / 拉远</span></div>
