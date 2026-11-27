@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#173f42">
+<title>浮岚岛 · Mist Isle</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="explorer.js"></script>
+<script defer src="world.js"></script>
+</head>
+<body>
+<canvas id="world" tabindex="0" aria-label="浮岚岛三维场景"></canvas>
+<div class="vignette"></div>
+<header>
+  <div class="brand"><span class="mark" aria-hidden="true">✦</span><span>MIST ISLE</span></div>
+  <div class="views" role="group" aria-label="视角">
+    <button id="overview" aria-pressed="true">岛屿总览</button>
+    <button id="walk" aria-pressed="false">步行探索</button>
+  </div>
+  <div class="view-actions">
+    <button id="inspect" class="icon-button" aria-label="查看阿汐正面" title="查看阿汐正面" aria-pressed="false" hidden>
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <circle cx="12" cy="9" r="3.2"/>
+        <path d="M5.5 19c.5-3.4 2.7-5 6.5-5s6 1.6 6.5 5M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4"/>
+      </svg>
+    </button>
+    <button id="fullscreen" class="icon-button" aria-label="切换全屏" title="切换全屏">⛶</button>
+  </div>
+</header>
+<main class="intro" id="intro">
+  <p class="eyebrow"><span></span> THE LONELY ISLAND</p>
+  <h1>浮岚岛</h1>
+  <p class="description">穿过海风与花丛，沿石阶而上。<br>山顶的天池，藏着一片倒映的天空。</p>
+  <button class="primary" id="explore">踏上岛屿 <span aria-hidden="true">↗</span></button>
+</main>
+<div class="map-panel">
+  <div class="map-caption"><span class="status-dot"></span><span id="location">浮岚岛 · 全岛</span></div>
+  <canvas id="map" width="256" height="256" aria-label="岛屿地图"></canvas>
+</div>
+<div class="controls" id="controls"><span><kbd>拖动</kbd> 旋转视角</span><span><kbd>滚轮</kbd> 拉近 / 拉远</span></div>
+<div class="touch" id="touch" hidden>
+  <button data-key="w" aria-label="前进">↑</button><div>
+  <button data-key="a" aria-label="向左">←</button><button data-key="s" aria-label="后退">↓</button><button data-key="d" aria-label="向右">→</button></div>
+</div>
+<p id="error" role="alert" hidden>此浏览器无法启动 WebGL。请使用支持 WebGL 的浏览器，并检查硬件加速设置。</p>
+</body>
+</html>

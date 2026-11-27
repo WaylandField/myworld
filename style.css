@@ -1,0 +1,45 @@
+:root{color-scheme:dark;font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:#fff7e2;background:#387c90}
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden}
+[hidden]{display:none!important}
+#world,.vignette{position:fixed;inset:0;width:100%;height:100%}
+#world{display:block;touch-action:none;cursor:grab}
+#world:active{cursor:grabbing}
+.vignette{pointer-events:none;background:linear-gradient(90deg,#102c37b0,transparent 49%),linear-gradient(0deg,#102c396b,transparent 30%,transparent 83%,#102c3942)}
+header{position:fixed;top:0;left:0;right:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:25px 36px;pointer-events:none}
+header>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:12px;justify-self:start;font-size:12px;letter-spacing:.26em;font-weight:750}
+.mark{border:1px solid #fdf5df82;width:33px;height:33px;border-radius:50%;display:grid;place-items:center;font-size:18px;color:#f4db92}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid #ffe6a0;outline-offset:4px}
+.views,.controls,.map-panel,.icon-button,.touch button{background:#12343bd9;border:1px solid #fdf5df38}
+.views{display:flex;padding:4px;gap:4px;border-radius:30px}
+.views button{padding:8px 16px;border:0;border-radius:24px;background:transparent;font-size:12px;white-space:nowrap}
+.views button[aria-pressed="true"]{background:#f6edcf;color:#253b35}
+.view-actions{justify-self:end;display:flex;gap:7px}
+.icon-button{display:grid;place-items:center;padding:0;width:39px;height:39px;border-radius:50%;font-size:22px;line-height:1}
+#inspect[aria-pressed="true"]{background:#f6edcf;color:#253b35}
+.intro{position:absolute;left:6%;top:32%;pointer-events:none;text-shadow:0 2px 18px #102c3770}
+.eyebrow{font-size:11px;letter-spacing:.29em;font-weight:700;color:#f5de9c;display:flex;align-items:center;gap:12px;margin:0 0 14px}
+.eyebrow span{width:26px;height:1px;background:currentColor}
+h1{font:600 clamp(48px,7vw,103px)/1.08 "Songti SC","Noto Serif CJK SC","SimSun",serif;letter-spacing:.07em;margin:0}
+.description{color:#fff3d9;font-size:14px;line-height:1.9;letter-spacing:.06em;margin:21px 0 25px}
+.primary{pointer-events:auto;background:#f4df9f;color:#253c35;border:0;border-radius:6px;padding:12px 15px 12px 18px;font-size:13px;font-weight:750;letter-spacing:.07em}
+.primary span{padding-left:20px}
+.primary:hover{background:#fff0bb}
+.controls{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);border-radius:8px;padding:9px 13px;display:flex;gap:17px;font-size:11px;white-space:nowrap}
+kbd{font:inherit;border:1px solid #fdf5df52;border-radius:4px;padding:2px 5px;margin-right:4px}
+.map-panel{position:fixed;right:30px;bottom:24px;width:150px;padding:10px;border-radius:10px;pointer-events:none}
+.map-caption{display:flex;align-items:center;gap:7px;font-size:11px;letter-spacing:.06em}
+.status-dot{width:6px;height:6px;border-radius:50%;background:#f3d587}
+#map{width:100%;display:block;margin-top:4px}
+.walking .vignette{background:linear-gradient(0deg,#102c3960,transparent 22%,transparent 86%,#102c3942)}
+.touch{position:fixed;left:17px;bottom:22px;text-align:center;touch-action:none}
+.touch button{width:42px;height:42px;border-radius:7px;margin:2px}
+#error{position:fixed;bottom:85px;left:50%;transform:translateX(-50%);width:max-content;max-width:85%;padding:14px;background:#12343b;border-radius:8px;z-index:3}
+@media(max-width:650px){header{padding:14px 12px}.brand{gap:5px;font-size:9px;letter-spacing:.1em}.mark{width:24px;height:24px;font-size:13px}.views button{padding:7px 9px}.icon-button{width:32px;height:32px}.intro{top:23%;left:6%}.description{font-size:12px;margin:13px 0 17px}.map-panel{right:12px;bottom:55px;width:99px;padding:7px}.controls{bottom:12px}.walking .map-panel{bottom:23px}}
+@media(pointer:coarse){.walking .controls{display:none}}
+.touch-zoom{display:none}
+@media(pointer:coarse){.mouse-zoom{display:none}.touch-zoom{display:inline}}
+
+@media(max-width:350px){.walking .brand span:last-child{display:none}.view-actions{gap:4px}}
