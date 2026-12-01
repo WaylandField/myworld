@@ -36,9 +36,21 @@ function createWorld() {
   const dot = (a,b) => a.reduce((sum,x,i) => sum + x*b[i], 0);
   const light = unit([-0.55, 0.84, 0.38]);
 
+  const lowerLake={x:-32,z:4.7,rx:11.5,rz:8.5,y:3.72};
+  const lakeDistance=(x,z)=>Math.hypot((x-lowerLake.x)/lowerLake.rx,(z-lowerLake.z)/lowerLake.rz);
+  const farmPlots=Array.from({length:6},(_,i)=>[-42+i%3*5,-11+Math.floor(i/3)*3.8]);
+  const zones=[
+    {id:"farm", x:-37,z:-9,color:0xb6a763},
+    {id:"training",x:-50,z:3,color:0xcda47f},
+    {id:"westReserve",x:-38,z:19,color:0x92a084},
+    {id:"eastReserve",x:-27,z:21,color:0x92a084}
+  ];
+  const slideStart=[-14.4,-5.2], swingSpot=[-30,-6.8], jumpStart=[-17,-.6];
+  const slidePoints=[[slideStart[0],35,slideStart[1]],[-20,24.5,-5.5],[-25.5,12,-6.9],[swingSpot[0],5.2,swingSpot[1]]];
+  const islandEdge=a=>88+6.6*Math.sin(a*3+.6)+5.25*Math.cos(a*5-.4);
   function islandHeight(x,z) {
     const angle = Math.atan2(z,x);
-    const edge = 67 + 5*Math.sin(angle*3+0.6) + 4*Math.cos(angle*5-0.4);
+    const edge = islandEdge(angle);
     const r = Math.hypot(x,z);
     const base = 46 * Math.max(0, 1-r/edge) ** 1.43 + (edge-r)*0.095 - 1.2;
     const crater = Math.hypot((x+1)*0.91,(z+4)*1.12);
@@ -53,27 +65,44 @@ function createWorld() {
 
   // Select the western third of the land footprint, including its beach.
   const plainEdgeOffset=z=>2.4*Math.sin(z*.094)+1.15*Math.sin(z*.21+.8);
-  const landColumns=[];
-  for(let z=-78;z<=78;z++) for(let x=-78;x<=78;x++){
-    if(islandHeight(x,z)>0) landColumns.push(x-plainEdgeOffset(z));
+  const landColumns=[], mountainDistances=[];
+  const mountainDistance=(x,z)=>Math.hypot(x,z*1.08);
+  for(let z=-103;z<=103;z++) for(let x=-103;x<=103;x++){
+    if(islandHeight(x,z)<=0) continue;
+    landColumns.push(x-plainEdgeOffset(z));
+    mountainDistances.push(mountainDistance(x,z));
   }
+  mountainDistances.sort((a,b)=>a-b);
+  // Use ground-plan area so the ridge footprint stays close to one sixth as the coast changes.
+  const mountainEdge=mountainDistances[Math.floor(mountainDistances.length/6)];
   landColumns.sort((a,b)=>a-b);
   const plainCut=landColumns[Math.floor(landColumns.length/3)];
   const plainSide=(x,z)=>x-plainCut-plainEdgeOffset(z);
   function terrain(x,z){
     const hill=islandHeight(x,z);
     const plain=Math.min(hill,4.7+.11*Math.sin(x*.17)*Math.cos(z*.19));
-    return mix(plain,hill,smooth(0,4.1,plainSide(x,z)));
+    const lowland=mix(plain,Math.min(hill,7.1+.6*Math.sin(z*.08)),smooth(0,4.1,plainSide(x,z)));
+    const mountain=mix(hill,lowland,smooth(mountainEdge-9,mountainEdge,mountainDistance(x,z)));
+    const shelf=mix(4.7,mountain,smooth(1.14,1.65,lakeDistance(x,z)));
+    let height=mix(lowerLake.y-2.7,shelf,smooth(.69,1.13,lakeDistance(x,z)));
+    for(let i=1;i<slidePoints.length;i++){
+      const [ax,ay,az]=slidePoints[i-1], [bx,by,bz]=slidePoints[i];
+      const dx=bx-ax,dz=bz-az;
+      const t=clamp(((x-ax)*dx+(z-az)*dz)/(dx*dx+dz*dz),0,1);
+      const distance=Math.hypot(x-ax-t*dx,z-az-t*dz);
+      height=mix(Math.min(height,mix(ay,by,t)-.27),height,smooth(1.65,3.5,distance));
+    }
+    return height;
   }
 
   // Each point gives the center, water level, and half-width of the channel.
   const stream=[
     [-7,-3.6,31.505,.82],[-10,-2.9,31.48,.95],[-12.5,-1.7,31.38,1.05],
     [-15,-.3,31.18,1.17],[-17.4,.7,30.6,1.35],[-19.2,1.8,25.8,1.64],
-    [-20.4,2.5,16.4,1.75],[-21.9,3.3,5.05,1.92],[-24.5,4.7,3.93,2.45],
-    [-28,5.4,3.67,1.54],[-33,7.8,3.43,1.10],[-40,7.3,3.19,1.02],
-    [-47,5.1,2.90,1.08],[-53,6.1,2.49,1.19],[-57,8.3,1.52,1.34],
-    [-59,9.1,.49,1.52],[-60.6,9.4,.025,1.81],[-62,9.7,-.28,1.9]
+    [-20.4,2.5,16.4,1.75],[-21.9,3.3,5.05,1.92],[-25.7,4.7,3.70,2.45],
+    [-32,5.1,3.65,1.48],[-40,7.3,3.66,1.02],[-45,9.1,3.67,1.18],
+    [-51,10.4,3.34,1.16],[-58,13.5,2.94,1.21],[-67,16.9,2.42,1.27],
+    [-74,15.3,1.84,1.45],[-81,14.6,.84,1.62],[-86,14.7,.08,1.81],[-92,15.8,-.35,2]
   ];
   function streamNear(x,z){
     let best=Infinity, level=0, width=0, fall=false;
@@ -91,7 +120,7 @@ function createWorld() {
     return [Math.sqrt(best),level,width,fall];
   }
 
-  const turns = [[13,63],[17,55],[25,49],[26,43],[19,39],[10,40],
+  const turns = [[10,87],[12,75],[13,63],[17,55],[25,49],[26,43],[19,39],[10,40],
     [2,39],[-4,35],[-2,30],[6,28],[13,27],[18,22],[16,17],[10,15],[4,13],[-1,10],[-1,6]];
   const route = [];
   let walked = 0;
@@ -187,7 +216,7 @@ function createWorld() {
     if(pathNear(x,z)[0]<1.45 && y>1) color=trail;
     tri(terrainMesh,a,b,c,tint(color,.92+random()*.15));
   }
-  const grid=[], size=135, spacing=1.22;
+  const grid=[], size=169, spacing=1.28;
   for(let j=0;j<size;j++){
     const row=[];
     for(let i=0;i<size;i++){
@@ -264,11 +293,14 @@ function createWorld() {
       quad(detail,root,bend,tip,right,tint(color,.83));
     }
   }
-  for(let i=0;i<310;i++){
-    const x=(random()-.5)*144,z=(random()-.5)*144;
+  const nearActivity=(x,z)=>lakeDistance(x,z)<1.18 ||
+    zones.some(zone=>Math.hypot(zone.x-x,zone.z-z)<9) ||
+    slidePoints.some(([px,,pz])=>Math.hypot(px-x,pz-z)<4.5) || Math.hypot(x-jumpStart[0],z-jumpStart[1])<4;
+  for(let i=0;i<450;i++){
+    const x=(random()-.5)*198,z=(random()-.5)*198;
     const y=ground(x,z);
     const [channel,,channelWidth]=streamNear(x,z);
-    if(nearHabitat(x,z) || channel<channelWidth+1.7 || y<1.7 || pathNear(x,z)[0]<2.05 || Math.hypot(x+1,z+4)<11.5) continue;
+    if(nearActivity(x,z) || nearHabitat(x,z) || channel<channelWidth+1.7 || y<1.7 || pathNear(x,z)[0]<2.05 || Math.hypot(x+1,z+4)<11.5) continue;
     const s=.75+random()*1.42;
     if(random()<.62 && y>5) {
       tree(x,y,z,s);
@@ -281,10 +313,10 @@ function createWorld() {
   for(let i=0;i<1050;i++){
     const p=route[Math.floor(random()*route.length)];
     const near=i<720, radius=1.55+random()*5.6, angle=random()*TAU;
-    const x=near?p.x+Math.cos(angle)*radius:(random()-.5)*142;
-    const z=near?p.z+Math.sin(angle)*radius:(random()-.5)*142;
+    const x=near?p.x+Math.cos(angle)*radius:(random()-.5)*195;
+    const z=near?p.z+Math.sin(angle)*radius:(random()-.5)*195;
     const y=ground(x,z);
-    if(streamNear(x,z)[0]<2.3 || y<2.5 || pathNear(x,z)[0]<1.36 || Math.hypot(x+1,z+4)<10) continue;
+    if(nearActivity(x,z) || streamNear(x,z)[0]<2.3 || y<2.5 || pathNear(x,z)[0]<1.36 || Math.hypot(x+1,z+4)<10) continue;
     if(i%5===0) fern(x,y-.11,z,.43+random()*.75,rgb(i%2?0x3e9667:0x8fc762));
     else {
       const c=rgb(flowers[Math.floor(random()*flowers.length)]);
@@ -315,9 +347,78 @@ function createWorld() {
     if(pathNear(x,z)[0]<2.15 || streamNear(x,z)[0]<3.3) continue;
     rock(detail,x,ground(x,z)-.28,z,1.45+random()*.9,1.18+random()*1.2,1.15,rgb(0x91a795),a);
   }
+  function flatPatch(mesh,x,z,rx,rz,color,offset=.10){
+    const vertices=Array.from({length:5},(_,j)=>Array.from({length:7},(_,i)=>{
+      const px=x+(i/3-1)*rx,pz=z+(j/2-1)*rz;
+      return [px,ground(px,pz)+offset,pz];
+    }));
+    for(let j=0;j<4;j++) for(let i=0;i<6;i++){
+      quad(mesh,vertices[j][i],vertices[j+1][i],vertices[j+1][i+1],vertices[j][i+1],color);
+    }
+  }
+  function beam(mesh,a,b,width,color){
+    const delta=sub(b,a);
+    const side=unit(Math.abs(delta[1])>Math.hypot(delta[0],delta[2])*2.5
+      ? cross(delta,[0,0,1]) : cross(delta,[0,1,0])).map(n=>n*width);
+    const up=unit(cross(side,delta)).map(n=>n*width);
+    const ring=p=>[[-1,-1],[-1,1],[1,1],[1,-1]].map(([u,v])=>p.map((n,i)=>n+side[i]*u+up[i]*v));
+    const start=ring(a),end=ring(b);
+    for(let i=0;i<4;i++) quad(mesh,start[i],start[(i+1)%4],end[(i+1)%4],end[i],color);
+    quad(mesh,...start,color);quad(mesh,...end,color);
+  }
+  const wood=rgb(0x9b6e43), rope=rgb(0xe9bb73);
+  function post(x,z,height=1.25){
+    const y=ground(x,z);
+    beam(detail,[x,y-.07,z],[x,y+height,z],.12,wood);
+  }
+  farmPlots.forEach(([x,z])=>flatPatch(detail,x,z,1.95,1.35,rgb(0x786944)));
+  for(const zone of zones){
+    if(zone.id==="farm") continue;
+    flatPatch(detail,zone.x,zone.z,zone.id==="training"?5.2:3.9,3.4,rgb(zone.color));
+    for(const dx of [-4,4]) for(const dz of [-3,3]) post(zone.x+dx,zone.z+dz);
+    if(zone.id==="training"){
+      for(const dx of [-2,0,2]){
+        const x=zone.x+dx,z=zone.z-1.2,y=ground(x,z);
+        post(x,z,1.65);
+        rock(detail,x,y+1.05,z,.38,.75,.30,rgb(0xc19555),0);
+      }
+    }else{
+      for(const dz of [-3,3]){
+        const a=zone.x-4,b=zone.x+4,z=zone.z+dz;
+        beam(detail,[a,ground(a,z)+.9,z],[b,ground(b,z)+.9,z],.05,rope);
+      }
+    }
+  }
+  for(let i=1;i<slidePoints.length;i++){
+    const a=slidePoints[i-1],b=slidePoints[i];
+    for(const z of [-.91,.91]){
+      beam(detail,[a[0],a[1]+.17,a[2]+z],[b[0],b[1]+.17,b[2]+z],.10,wood);
+    }
+    quad(detail,[a[0],a[1],a[2]-.9],[a[0],a[1],a[2]+.9],
+      [b[0],b[1],b[2]+.9],[b[0],b[1],b[2]-.9],rgb(0xc58951));
+    post(b[0],b[2],Math.max(.2,b[1]-ground(b[0],b[2])));
+  }
+  const [swingX,swingZ]=swingSpot;
+  const swingY=ground(swingX,swingZ)+3.65;
+  for(const dx of [-1.85,1.85]) for(const dz of [-.84,.84]){
+    beam(detail,[swingX+dx,ground(swingX+dx,swingZ+dz),swingZ+dz],
+      [swingX+dx,swingY,swingZ],.13,wood);
+  }
+  beam(detail,[swingX-2,swingY,swingZ],[swingX+2,swingY,swingZ],.15,wood);
+  const [jumpX,jumpZ]=jumpStart;
+  flatPatch(detail,jumpX,jumpZ,1.09,.74,wood,.20);
+  for(const dx of [-.88,.88]) post(jumpX+dx,jumpZ-.7,1.05);
   const waterPlane=(mesh,x,y,z,r,kind)=>quad(mesh,[x-r,y,z-r],[x-r,y,z+r],[x+r,y,z+r],[x+r,y,z-r],[1,1,1],kind);
   waterPlane(ocean,0,0,0,1300,1);
   waterPlane(lake,-1,31.5,-4,13,2);
+  for(let i=0;i<72;i++){
+    const shore=index=>{
+      const a=index*TAU/72;
+      return [lowerLake.x+Math.cos(a)*lowerLake.rx*1.12,lowerLake.y,
+        lowerLake.z+Math.sin(a)*lowerLake.rz*1.12];
+    };
+    tri(lake,[lowerLake.x,lowerLake.y,lowerLake.z],shore(i+1),shore(i),[1,1,1],5);
+  }
 
   const ribbon=stream.map(([x,z,y,width],i)=>{
     const before=stream[Math.max(0,i-1)], after=stream[Math.min(stream.length-1,i+1)];
@@ -409,7 +510,7 @@ function createWorld() {
     ${atmosphere}
     void main(){
       vec3 c=hue;
-      if(material>2.5){
+      if(material>2.5 && material<4.5){
         float cascading=step(3.5,material);
         vec2 flow=vec2(pos.z*.81,mix(pos.x*.48,pos.y*.57,cascading));
         flow.y+=time*mix(.35,2.3,cascading);
@@ -426,7 +527,7 @@ function createWorld() {
         float waveFade=1.-smoothstep(105.,330.,dist);
         if(material<1.5){
           float a=atan(p.y,p.x);
-          float shore=67.+5.*sin(a*3.+.6)+4.*cos(a*5.-.4)-6.2;
+          float shore=88.+6.6*sin(a*3.+.6)+5.25*cos(a*5.-.4)-6.2;
           float depth=length(p)-shore;
           c=mix(vec3(.16,.67,.59),vec3(.055,.34,.45),smoothstep(0.,38.,depth));
           c=mix(c,vec3(.15,.51,.58),noise(p*.035)*.46);
@@ -435,8 +536,10 @@ function createWorld() {
           c+=vec3(.12,.22,.21)*streak*waveFade;
           c=mix(c,vec3(.77,.94,.82),breakers*(.45+.36*ripples)*waveFade);
         }else{
-          float r=length((p+vec2(1.,4.))*vec2(.91,1.12));
-          if(r>11.9) discard;
+          float lower=step(4.5,material);
+          float r=mix(length((p+vec2(1.,4.))*vec2(.91,1.12)),
+            length((p-vec2(-32.,4.7))/vec2(11.5,8.5))*11.9,lower);
+          if(lower<.5 && r>11.9) discard;
           c=mix(vec3(.105,.54,.66),vec3(.27,.81,.72),smoothstep(6.,11.8,r));
           c+=vec3(.17,.25,.20)*smoothstep(.68,1.,wave)*(.3+.7*ripples);
         }
@@ -448,6 +551,11 @@ function createWorld() {
       float d=length(eye-pos);
       c=mix(c,horizon,1.-exp(-pow(d*.00245,2.)));
       float alpha=material<0.?-material*opacity:1.;
+      if(material>4.5){
+        float foam=(1.-smoothstep(0.,5.8,length(pos.xz-vec2(-25.,4.5))))*
+          smoothstep(.40,.78,noise(pos.xz*1.7+vec2(time*.7,-time)));
+        c=mix(c,vec3(.81,.97,.94),foam*.73);
+      }
       gl_FragColor=vec4(c,alpha);
     }
   `,["point","color","kind"],["pv","model","eye","time","opacity"]);
@@ -484,7 +592,7 @@ function createWorld() {
   const chart=document.createElement("canvas");
   chart.width=chart.height=256;
   const chartContext=chart.getContext("2d");
-  const scale=1.46;
+  const scale=1.16;
   const mapX=x=>128+x*scale, mapY=z=>128+z*scale;
   function mapLine(c,points){
     c.beginPath();
@@ -500,7 +608,7 @@ function createWorld() {
     const contour=[];
     for(let i=0;i<=144;i++){
       const angle=i*TAU/144,dx=Math.cos(angle),dz=Math.sin(angle);
-      let r=80;
+      let r=103;
       while(r>12 && terrain(dx*r,dz*r)<height) r-=.5;
       contour.push([dx*r,dz*r]);
     }
@@ -520,6 +628,13 @@ function createWorld() {
   chartContext.beginPath();
   chartContext.ellipse(mapX(-1),mapY(-4),14,11,0,0,TAU);
   chartContext.fill();
+  chartContext.beginPath();
+  chartContext.ellipse(mapX(lowerLake.x),mapY(lowerLake.z),lowerLake.rx*scale,lowerLake.rz*scale,0,0,TAU);
+  chartContext.fill();
+  for(const zone of zones){
+    chartContext.fillStyle=zone.id==="farm"?"#e6ce79":zone.id==="training"?"#e7a57e":"#a8b3a2";
+    chartContext.fillRect(mapX(zone.x)-2,mapY(zone.z)-2,5,5);
+  }
   for(const unit of islandCharacters){
     chartContext.beginPath();
     chartContext.arc(mapX(unit.x),mapY(unit.z),3.2,0,TAU);
@@ -534,7 +649,10 @@ function createWorld() {
   chartContext.textAlign="center";
   chartContext.fillText("N",128,20);
 
-  let walking=false, azimuth=-.55, elevation=.54, zoom=174;
+  let ride=null, splashAt=-10, petsFollow=false, plotState=islandProgress.read();
+  const petPositions=new Map();
+  const jumpDestination=[-29,lowerLake.y-.42,5.2];
+  let walking=false, azimuth=-.55, elevation=.54, zoom=218;
   const landingIndex=route.findIndex(p=>p.y>1.55);
   const landing=route[landingIndex], uphill=route[landingIndex+6];
   let x=landing.x,z=landing.z,y=standingHeight(x,z);
@@ -563,6 +681,59 @@ function createWorld() {
   const followHeadingButton=document.querySelector("#follow-heading");
   const location=document.querySelector("#location");
   const encounter=document.querySelector("#encounter");
+  const lakeDialog=document.querySelector("#lake-dialog");
+  const expressionControls=document.querySelector("#expression-controls");
+  const expressionStatus=document.querySelector("#expression-status");
+  const expressionMenu=document.querySelector("#expression-menu");
+  const expressionButtons=[...expressionMenu.querySelectorAll("button")];
+  const greetPet=document.querySelector("#greet-pet");
+  const voices=createIslandVoices(document.querySelector("#reaction-sound"));
+  const petReactions=new Map();
+  const heartAnchors=[];
+  let greetedGroupUntil=0;
+  let nearbyPet;
+  let lastPetCall=-10;
+
+  function reactPets(group,mood){
+    const happy=mood==="happy";
+    group.forEach((unit,index)=>{
+      const started=currentTime+index*.19;
+      petReactions.set(unit.id,{mood,started,ends:started+2.75});
+      voices.play(unit.id,index*.22,!happy);
+    });
+  }
+  greetPet.onclick=()=>{
+    if(ride || currentTime-lastPetCall<.9) return;
+    const group=petsFollow?islandCharacters:nearbyPet?[nearbyPet]:[];
+    if(!group.length) return;
+    lastPetCall=currentTime;
+    if(petsFollow) greetedGroupUntil=currentTime+3.4;
+    reactPets(group,"happy");
+  };
+  const moodLabels={calm:"平静",happy:"开心",excited:"兴奋",surprised:"惊讶",nervous:"紧张",sad:"失落"};
+  let reaction={mood:"calm",started:0,ends:0};
+
+  function express(mood,duration=0,audible=true){
+    if(audible && (mood==="happy" || mood==="excited")) voices.play("explorer",0,mood==="excited");
+    reaction={mood,started:currentTime,ends:duration?currentTime+duration:0};
+    expressionStatus.textContent="阿汐 · "+moodLabels[mood];
+    for(const button of expressionButtons){
+      button.disabled=Boolean(ride);
+      button.setAttribute("aria-pressed",String(button.dataset.mood===mood));
+    }
+  }
+  for(const button of expressionButtons){
+    button.onclick=()=>{
+      if(ride) return;
+      const mood=button.dataset.mood;
+      if(mood!=="calm" && !inspecting) setInspecting(true);
+      express(mood,mood==="calm"?0:4);
+      expressionMenu.open=false;
+      expressionMenu.querySelector("summary").focus();
+    };
+  }
+  express("calm");
+  const lakeNearby=document.querySelector("#lake-nearby");
   const coarse=matchMedia("(pointer: coarse)");
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -625,7 +796,15 @@ function createWorld() {
     followHeadingButton.hidden=!mode;
     if(inspecting) setInspecting(false);
     document.body.classList.toggle("walking",mode);
-    if(!mode) encounter.hidden=true;
+    expressionControls.hidden=!mode;
+    if(!mode){
+      encounter.hidden=true;lakeNearby.hidden=true;greetPet.hidden=true;ride=null;
+      nearbyPet=null;
+      greetedGroupUntil=0;
+      petReactions.clear();
+      expressionMenu.open=false;
+      express("calm");
+    }
     document.querySelector("#intro").hidden=mode;
     overviewButton.setAttribute("aria-pressed",String(!mode));
     walkButton.setAttribute("aria-pressed",String(mode));
@@ -641,6 +820,85 @@ function createWorld() {
   }
   overviewButton.onclick=()=>setWalking(false);
   walkButton.onclick=document.querySelector("#explore").onclick=()=>setWalking(true);
+  function visit(px,pz,angle){
+    if(ride){
+      ride=null;
+      express("calm");
+    }
+    setWalking(true);
+    x=px;z=pz;y=standingHeight(x,z);
+    if(petsFollow) petPositions.clear();
+    heading=yaw=cameraYaw=angle;pitch=-.34;
+    showMap();
+  }
+  function ridePose(type,t){
+    if(type==="slide"){
+      const index=Math.min(2,Math.floor(t*3)), step=t*3-index;
+      return slidePoints[index].map((n,i)=>mix(n,slidePoints[index+1][i],step));
+    }
+    if(type==="jump"){
+      const [sx,sz]=jumpStart;
+      return [mix(sx,jumpDestination[0],t),mix(ground(sx,sz)+.20,jumpDestination[1],t*t)+Math.sin(t*Math.PI)*5,
+        mix(sz,jumpDestination[2],t)];
+    }
+    const angle=Math.sin(t*TAU*4)*.78*Math.min(1,t*10,(1-t)*12);
+    return [swingX,swingY-2.6*Math.cos(angle)-.42,swingZ+2.6*Math.sin(angle)];
+  }
+  function startRide(type){
+    const spots={slide:slideStart,jump:jumpStart,swing:swingSpot};
+    const [px,pz]=spots[type];
+    visit(px,pz,type==="swing"?Math.PI:Math.atan2(-1,-.35));
+    lakeNearby.hidden=true;
+    greetPet.hidden=true;
+    expressionMenu.open=false;
+    ride={type,time:0,duration:{slide:3.4,jump:2.0,swing:8}[type]};
+    express(type==="jump"?"nervous":type==="slide"?"excited":"happy");
+    if(petsFollow) reactPets(islandCharacters,type==="jump"?"surprised":"happy");
+    [x,y,z]=ridePose(type,0);
+    if(petsFollow){
+      const delay=type==="swing"?0:1.15;
+      ride.durationAfter=delay;
+    }
+  }
+  function updateRide(dt){
+    const previous=ride.time;
+    ride.time+=dt;
+    if(ride.type==="jump" && previous<ride.duration && ride.time>=ride.duration) splashAt=currentTime;
+    const t=clamp(ride.time/ride.duration,0,1);
+    if(ride.type==="jump" && t>=.24 && reaction.mood==="nervous") express("surprised");
+    if(t===1 && reaction.mood!=="happy"){
+      express("happy");
+      if(petsFollow) reactPets(islandCharacters,"happy");
+    }
+    [x,y,z]=ridePose(ride.type,t);
+    if(ride.type==="slide" && t===1) y=standingHeight(x,z);
+    walkPhase+=dt*5;
+    stride=ride.type==="jump"? .72:.20;
+    location.textContent=ride.type==="slide"?"浮岚岛 · 瀑布滑梯":ride.type==="jump"?"浮岚岛 · 瀑布跳水":"浮岚岛 · 湖边秋千";
+    if(t===1 && ride.time>=ride.duration+(ride.durationAfter||0)){
+      ride=null;
+      express("happy",2.5,false);
+      petPositions.clear();
+    }
+    showMap();
+  }
+  document.addEventListener("lake-visit",event=>{
+    const place=event.detail;
+    const zone=zones.find(zone=>zone.id===place);
+    if(zone) visit(zone.x,zone.z,place==="training"?Math.PI/2:Math.PI);
+    else if(place==="summit") visit(...slideStart,-1.9);
+    else if(place==="shore") visit(...swingSpot,Math.PI);
+    else if(["slide","jump","swing"].includes(place)) startRide(place);
+  });
+  document.addEventListener("lake-pets",event=>{
+    petsFollow=event.detail;
+    greetedGroupUntil=0;
+    petPositions.clear();
+  });
+  document.addEventListener("lake-progress",()=>{plotState=islandProgress.read();});
+  addEventListener("storage",event=>{
+    if(event.key===islandProgress.key) plotState=islandProgress.read();
+  });
   const full=document.querySelector("#fullscreen");
   full.hidden=!document.fullscreenEnabled;
   full.onclick=async()=>{
@@ -652,7 +910,7 @@ function createWorld() {
   coarse.addEventListener("change",()=>{touch.hidden=!walking||!coarse.matches;});
   const motionKeys=["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright","shift"];
   addEventListener("keydown",event=>{
-    if(!walking)return;
+    if(!walking || lakeDialog.open)return;
     const key=event.key.toLowerCase();
     if(key==="escape"){setWalking(false);overviewButton.focus();return;}
     if(key==="v" && !event.repeat){
@@ -690,7 +948,7 @@ function createWorld() {
       const other=[...pointers.entries()].find(([id])=>id!==event.pointerId)[1];
       const oldDistance=Math.hypot(previous[0]-other[0],previous[1]-other[1]);
       const newDistance=Math.hypot(current[0]-other[0],current[1]-other[1]);
-      zoom=clamp(zoom*oldDistance/Math.max(1,newDistance),93,285);
+      zoom=clamp(zoom*oldDistance/Math.max(1,newDistance),108,350);
     }else{
       azimuth-=dx*.006;
       elevation=clamp(elevation+dy*.004,.08,1.36);
@@ -700,15 +958,17 @@ function createWorld() {
   canvas.addEventListener("wheel",event=>{
     if(walking)return;
     event.preventDefault();
-    zoom=clamp(zoom+Math.sign(event.deltaY)*9,93,285);
+    zoom=clamp(zoom+Math.sign(event.deltaY)*9,108,350);
   },{passive:false});
   function standingHeight(x,z){
     const [distance,height]=pathNear(x,z);
     const land=ground(x,z);
     const step=height>.8?mix(height+.23,land,smooth(.74,1.13,distance)):land;
+    if(lakeDistance(x,z)<1.06) return Math.max(step,lowerLake.y-.42);
     return Math.hypot((x+1)*.91,(z+4)*1.12)<11.9?Math.max(step,31.37):step;
   }
   function move(dt){
+    if(lakeDialog.open) return;
     const front=Number(keys.has("w")||keys.has("arrowup"))-Number(keys.has("s")||keys.has("arrowdown"));
     const side=Number(keys.has("d")||keys.has("arrowright"))-Number(keys.has("a")||keys.has("arrowleft"));
     if(inspecting && (front || side)) setInspecting(false);
@@ -716,12 +976,13 @@ function createWorld() {
     // Hold the input axes until movement stops, so the turning camera cannot steer held keys.
     if(followingHeading && (front || side)) movementYaw??=cameraYaw;
     const direction=followingHeading?(movementYaw??cameraYaw):yaw;
-    const speed=(keys.has("shift")?13:7)*dt/(Math.hypot(front,side)||1);
+    const swimming=lakeDistance(x,z)<1 && ground(x,z)<lowerLake.y-.4;
+    const speed=(swimming?4.8:keys.has("shift")?13:7)*dt/(Math.hypot(front,side)||1);
     const nx=x+(Math.sin(direction)*front+Math.cos(direction)*side)*speed;
     const nz=z+(-Math.cos(direction)*front+Math.sin(direction)*side)*speed;
-    const h=ground(nx,nz);
     let traveled=0;
-    if((front||side)&&h>.42&&h-ground(x,z)<2.6*speed+.05){
+    const h=(front||side)?standingHeight(nx,nz):0;
+    if((front||side)&&h>.42&&h-standingHeight(x,z)<2.6*speed+.05){
       const blocked=obstacles.some(o=>(nx-o.x)**2+(nz-o.z)**2<o.r**2 &&
         (nx-o.x)**2+(nz-o.z)**2<(x-o.x)**2+(z-o.z)**2);
       if(!blocked){
@@ -735,10 +996,24 @@ function createWorld() {
     y=mix(y,standingHeight(x,z),Math.min(1,dt*24));
     walkPhase=(walkPhase+traveled*(keys.has("shift")?3:4.4))%TAU;
     stride=mix(stride,traveled>0?(keys.has("shift")?.94:.67):0,Math.min(1,dt*13));
-    const label=lakeDepth<14?"山顶天池":plainSide(x,z)<0?"西岸平原":feet<5?"南岸":feet<25?"登山石阶":"山顶草甸";
+    const zone=zones.find(zone=>Math.hypot(x-zone.x,z-zone.z)<5);
+    const labels={farm:"魔法种植区",training:"伙伴训练区",westReserve:"预留地块",eastReserve:"预留地块"};
+    const label=swimming?"瀑布湖 · 游泳":zone?labels[zone.id]:lakeDistance(x,z)<1.45?"瀑布湖畔":lakeDepth<14?"山顶天池":plainSide(x,z)<0?"西岸平原":feet<5?"南岸":feet<25?"登山石阶":"山顶草甸";
     const caption="浮岚岛 · "+label;
     if(location.textContent!==caption) location.textContent=caption;
-    const nearby=islandCharacters.find(unit=>Math.hypot(x-unit.x,z-unit.z)<7.2);
+    const near=(spot,radius)=>Math.hypot(x-spot[0],z-spot[1])<radius;
+    const activity=near(swingSpot,4) || near(slideStart,3) || near(jumpStart,3) ? "rides"
+      : zone && ["farm","training"].includes(zone.id) ? zone.id : "";
+    lakeNearby.hidden=!activity;
+    if(activity && lakeNearby.dataset.page!==activity){
+      lakeNearby.dataset.page=activity;
+      lakeNearby.textContent={farm:"管理六块田",training:"训练伙伴",rides:"滑梯、跳水与秋千"}[activity];
+    }
+    const nearby=!petsFollow&&islandCharacters.find(unit=>Math.hypot(x-unit.x,z-unit.z)<7.2);
+    nearbyPet=nearby;
+    greetPet.hidden=!petsFollow && !nearby;
+    const greetLabel=petsFollow?"和伙伴们打招呼":nearby?"和"+nearby.name+"打招呼":"和伙伴打招呼";
+    if(greetPet.textContent!==greetLabel) greetPet.textContent=greetLabel;
     encounter.hidden=!nearby;
     if(nearby && encounter.dataset.unit!==nearby.id){
       encounter.dataset.unit=nearby.id;
@@ -790,19 +1065,158 @@ function createWorld() {
   });
 
   const characterModels=buildIslandCharacters({tri,rgb,buffer});
-  function drawIslandCharacters(time){
+  const gardenMeshes=Object.fromEntries(islandProgress.crops.map(crop=>{
+    const start=detail.length;
+    const color=rgb(Number("0x"+crop.color.slice(1)));
+    for(const [dx,dz] of [[-.65,-.37],[.45,-.4],[.05,.50]]){
+      if(crop.id==="moth") blossom(dx,0,dz,.93,color);
+      else{
+        fern(dx,0,dz,.58,rgb(0x659643));
+        rock(detail,dx,.34,dz,.23,.40,.21,color,0);
+      }
+    }
+    return [crop.id,buffer(detail.splice(start),7)];
+  }));
+  const soilVertices=[];
+  quad(soilVertices,[-1.9,0,-1.27],[-1.9,0,1.27],[1.9,0,1.27],[1.9,0,-1.27],rgb(0x634330));
+  const soilMesh=buffer(soilVertices,7);
+  const swingVertices=[];
+  beam(swingVertices,[-.48,0,0],[.48,0,0],.14,wood);
+  for(const dx of [-.43,.43]) beam(swingVertices,[dx,.08,0],[dx,2.60,0],.025,rope);
+  const swingMesh=buffer(swingVertices,7);
+  const rippleVertices=[];
+  for(let i=0;i<32;i++){
+    const a=i*TAU/32,b=(i+1)*TAU/32;
+    const edge=(angle,r)=>[Math.cos(angle)*r,0,Math.sin(angle)*r];
+    quad(rippleVertices,edge(a,.89),edge(b,.89),edge(b,1),edge(a,1),rgb(0xc0f0db),-.8);
+  }
+  const rippleMesh=buffer(rippleVertices,7);
+
+  function drawLakeActivities(now){
+    const splash=now-splashAt;
+    if(splash<1.15){
+      const radius=.3+splash*4.1;
+      const ripple=placeModel(jumpDestination[0],lowerLake.y+.03,jumpDestination[2],0)
+        .map((n,i)=>i<12?n*radius:n);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.uniform1f(world.opacity,1-splash/1.15);
+      gl.uniformMatrix4fv(world.model,false,ripple);
+      drawMesh(rippleMesh);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+    const swingActive=ride?.type==="swing";
+    const angle=swingActive?Math.atan2(z-swingZ,swingY-y-.42):0;
+    const swingModel=multiply(placeModel(swingX,swingY,swingZ,0,-angle),placeModel(0,-2.6,0,0));
+    gl.uniformMatrix4fv(world.model,false,swingModel);
+    drawMesh(swingMesh);
+    for(const [index,plot] of plotState.plots.entries()){
+      if(!plot.tilled) continue;
+      const [px,pz]=farmPlots[index],py=ground(px,pz);
+      gl.uniformMatrix4fv(world.model,false,placeModel(px,py+.16,pz,0));
+      drawMesh(soilMesh);
+      if(!plot.crop) continue;
+      const crop=islandProgress.crops.find(crop=>crop.id===plot.crop);
+      const factor=mix(.28,1,clamp(1-(plot.readyAt-Date.now())/(crop.seconds*1000),0,1));
+      const model=placeModel(px,py+.18,pz,0).map((n,i)=>i<12?n*factor:n);
+      gl.uniformMatrix4fv(world.model,false,model);
+      drawMesh(gardenMeshes[plot.crop]);
+    }
+  }
+
+  const bubbleVertices=[];
+  for(let i=0;i<24;i++){
+    const a=i*TAU/24,b=(i+1)*TAU/24;
+    tri(bubbleVertices,[0,0,0],[Math.cos(a),Math.sin(a),0],[Math.cos(b),Math.sin(b),0],rgb(0xffc6e4),-.32);
+    const edge=(angle,r)=>[Math.cos(angle)*r,Math.sin(angle)*r,.011];
+    quad(bubbleVertices,edge(a,.89),edge(b,.89),edge(b,1),edge(a,1),rgb(0xffe3f4),-.86);
+  }
+  const heartShape=a=>[Math.sin(a)**3*.63,
+    (13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*.038,.023];
+  for(let i=0;i<32;i++){
+    tri(bubbleVertices,[0,0,.023],heartShape(i*TAU/32),heartShape((i+1)*TAU/32),rgb(0xf477a4),-.96);
+  }
+  const heartBubble=buffer(bubbleVertices,7);
+
+  function drawHeartBubbles(right,up,forward){
+    if(!heartAnchors.length) return;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    for(const {px,py,pz,age} of heartAnchors){
+      for(let i=0;i<5;i++){
+        const t=(age-i*.19)/1.45;
+        if(t<0 || t>=1) continue;
+        const drift=reduced.matches?(i-2)*.31:(i-2)*.22+Math.sin(t*4+i)*.14;
+        const rise=reduced.matches?(i%2)*.32:t*1.52;
+        const size=.18+i%3*.042;
+        const matrix=[...right.map(n=>n*size),0,...up.map(n=>n*size),0,...forward,0,
+          px+right[0]*drift,py+rise,pz+right[2]*drift,1];
+        gl.uniform1f(world.opacity,smooth(0,.14,t)*(1-smooth(.54,1,t)));
+        gl.uniformMatrix4fv(world.model,false,matrix);
+        drawMesh(heartBubble);
+      }
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  function drawIslandCharacters(time,dt){
     for(const [index,unit] of islandCharacters.entries()){
       const phase=time*.76+index*1.2;
-      const px=unit.x+Math.sin(phase)*unit.radius;
-      const pz=unit.z+Math.sin(phase*.7)*unit.radius*.63;
+      let px=unit.x+Math.sin(phase)*unit.radius;
+      let pz=unit.z+Math.sin(phase*.7)*unit.radius*.63;
       const wave=Math.sin(time*2.35+index);
       let py=ground(px,pz)+.07;
       if(unit.id==="moth") py+=1.06+wave*.29;
       else if(unit.id==="octopus") py=.08+wave*.10;
-      const body=placeModel(px,py,pz,unit.heading+Math.cos(phase)*.45);
+      let facing=unit.heading+Math.cos(phase)*.45;
+      const session=plotState.training[unit.id];
+      if(walking && !ride && session?.readyAt>Date.now() && Math.hypot(x+50,z-3)<17){
+        px=-53+index*1.45+Math.sin(phase)*.28;
+        pz=3.3+Math.cos(phase*2)*.65;
+        py=standingHeight(px,pz)+.1+(unit.id==="moth"?.9:.12*Math.abs(Math.sin(phase*4)));
+        facing=0;
+      }else if(walking && petsFollow){
+        if(ride && ride.type!=="swing"){
+          const progress=clamp((ride.time-.18-index*.19)/ride.duration,0,1);
+          [px,py,pz]=ridePose(ride.type,progress);
+          px+=(index-2)*.22;
+          pz+=(index-2)*.38;
+          facing=heading;
+          petPositions.set(unit.id,[px,pz]);
+        }else{
+          const gathering=currentTime<greetedGroupUntil;
+          const angle=heading+(gathering?0:Math.PI)+(index-2)*(gathering?.46:.6);
+          const tx=x+Math.sin(angle)*(2.7+index%2), tz=z-Math.cos(angle)*(2.7+index%2);
+          const [lastX,lastZ]=petPositions.get(unit.id)||[tx,tz];
+          const a=1-Math.exp(-dt*4);
+          px=mix(lastX,tx,a);pz=mix(lastZ,tz,a);
+          facing=Math.hypot(tx-lastX,tz-lastZ)>.12?Math.atan2(tx-lastX,lastZ-tz):heading;
+          petPositions.set(unit.id,[px,pz]);
+          py=standingHeight(px,pz)+.08;
+        }
+        if(unit.id==="moth") py+=.83+wave*.17;
+      }
+      const response=petReactions.get(unit.id);
+      const active=response && currentTime>=response.started && currentTime<response.ends;
+      const mood=active?response.mood:"calm";
+      const age=active?currentTime-response.started:0;
+      const energy=active?(reduced.matches?.42:Math.sin(Math.PI*clamp(age/2.75,0,1))):0;
+      const actionTime=reduced.matches?.19:age;
+      const bounce=mood==="happy"?energy*(.10+.32*Math.abs(Math.sin(actionTime*6+index))):0;
+      if(active && !ride){
+        facing=Math.atan2(x-px,pz-z);
+      }
+      const tilt=energy*(mood==="surprised"?-.24:Math.sin(actionTime*8+index)*.12);
+      const body=placeModel(px,py+bounce,pz,facing,tilt);
       const model=characterModels[unit.id];
+      if(mood==="happy") heartAnchors.push({px,py:py+bounce+unit.reactionHeight,pz,age});
       gl.uniformMatrix4fv(world.model,false,body);
       drawMesh(model.body);
+      drawMesh(model.faces[mood]);
       for(const part of model.parts){
         let turn=0, swing=0;
         if(part.type==="step") swing=Math.sin(time*4.6+part.phase)*.18;
@@ -812,6 +1226,11 @@ function createWorld() {
           turn=part.phase;
           swing=Math.sin(time*4.1+part.phase)*.26;
         }
+        if(part.type==="wing" || part.type==="tail"){
+          turn+=energy*Math.sin(actionTime*15+part.phase)*.52;
+        }else{
+          swing+=energy*Math.sin(actionTime*10+part.phase)*(part.type==="tentacle"?.65:.39);
+        }
         const pose=placeModel(...part.pivot,turn,swing);
         gl.uniformMatrix4fv(world.model,false,multiply(body,pose));
         drawMesh(part.mesh);
@@ -819,18 +1238,39 @@ function createWorld() {
     }
   }
 
+  function armRoll(roll){
+    const cos=Math.cos(roll),sin=Math.sin(roll);
+    return [cos,sin,0,0,-sin,cos,0,0,0,0,1,0,0,0,0,1];
+  }
+
   function drawExplorer(){
     const phase=Math.sin(walkPhase)*stride;
     const bob=(1-Math.cos(walkPhase*2))*.075*stride;
+    const age=currentTime-reaction.started;
+    const mood=reaction.mood;
+    const amount=reduced.matches?1:smooth(0,.26,age)*(reaction.ends?smooth(0,.42,reaction.ends-currentTime):1);
+    const wave=reduced.matches?0:Math.sin(age*11)*.22;
+    const poses={
+      calm:[[0,0],[0,0]],
+      happy:[[0,0],[-.48,1.98+wave]],
+      excited:[[-.32,-2.35-wave],[-.32,2.35+wave]],
+      surprised:[[-.72,-.97],[-.72,.97]],
+      nervous:[[-.96,.49],[-.96,-.49]],
+      sad:[[.25,-.09],[.25,.09]]
+    };
     const idle=reduced.matches?0:Math.sin(currentTime*3)*.015;
-    const body=placeModel(x,y+bob+idle,z,heading);
+    const body=placeModel(x,y+bob+idle,z,heading,mood==="sad"?-.13*amount:0);
     gl.uniformMatrix4fv(world.model,false,body);
     drawMesh(explorer.body);
-    for(const [part,px,py,swing] of [
-      ["leftArm",-.267,1.54,-phase*.64],["rightArm",.267,1.54,phase*.64],
-      ["leftLeg",-.126,.685,phase],["rightLeg",.126,.685,-phase]
+    drawMesh(explorer[mood]);
+    for(const [index,part,px,py,swing] of [
+      [0,"leftArm",-.267,1.54,-phase*.64],[1,"rightArm",.267,1.54,phase*.64],
+      [-1,"leftLeg",-.126,.685,phase],[-1,"rightLeg",.126,.685,-phase]
     ]){
-      gl.uniformMatrix4fv(world.model,false,multiply(body,placeModel(px,py,0,0,swing)));
+      const [pitch,roll]=index<0?[0,0]:poses[mood][index];
+      const joint=placeModel(px,py,0,0,mix(swing,pitch,amount*(mood==="calm"||index<0?0:1)));
+      const pose=roll?multiply(joint,armRoll(roll*amount)):joint;
+      gl.uniformMatrix4fv(world.model,false,multiply(body,pose));
       drawMesh(explorer[part]);
     }
   }
@@ -839,6 +1279,7 @@ function createWorld() {
     const now=milliseconds*.001;
     const dt=Math.min(.045,now-(currentTime||now));
     currentTime=now;
+    if(reaction.ends && now>=reaction.ends) express("calm");
     const pixelRatio=Math.min(devicePixelRatio,1.6);
     const w=Math.round(canvas.clientWidth*pixelRatio),h=Math.round(canvas.clientHeight*pixelRatio);
     if(w!==viewWidth||h!==viewHeight){
@@ -848,7 +1289,8 @@ function createWorld() {
     const wide=w/h>1.14;
     let eye,forward;
     if(walking){
-      move(dt);
+      if(ride) updateRide(dt);
+      else move(dt);
       if(followingHeading){
         const turn=Math.atan2(Math.sin(heading-cameraYaw),Math.cos(heading-cameraYaw));
         cameraYaw+=clamp(turn,-5*dt,5*dt);
@@ -896,10 +1338,18 @@ function createWorld() {
     gl.uniform1f(world.time,reduced.matches?0:now%1200);
     gl.uniformMatrix4fv(world.model,false,identity);
     meshes.forEach(drawMesh);
-    if(walking && !firstPerson) drawExplorer();
+    heartAnchors.length=0;
+    if(walking && !firstPerson){
+      drawExplorer();
+      if(reaction.mood==="happy" || reaction.mood==="excited"){
+        heartAnchors.push({px:x,py:y+2.66,pz:z,age:now-reaction.started});
+      }
+    }
     const motionTime=reduced.matches?0:now;
-    drawIslandCharacters(motionTime);
+    drawLakeActivities(now);
+    drawIslandCharacters(motionTime,dt);
     drawOceanLife(motionTime);
+    drawHeartBubbles(right,up,forward);
     requestAnimationFrame(draw);
   }
   showMap();

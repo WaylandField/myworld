@@ -32,3 +32,8 @@ button:disabled{cursor:default}
 .card.fallen{opacity:.45}
 #feed{min-height:3rem;margin:10px 0;padding-left:1.3rem;font-size:.83rem;color:#d3c9b1}
 @media(max-width:540px){main{padding:12px 6px}.card{padding:4px;font-size:.68rem}.card small{font-size:.61rem}#cards{gap:3px}header button,header a{font-size:.75rem}.brief{font-size:.75rem}}
+
+#battle-bag{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:10px;font-size:.82rem;color:#ead39e}
+#battle-bag button[aria-pressed="true"]{border-color:#f4cf82;background:#47402e}
+
+#battle-bag a{color:#ffe2a0;text-decoration:underline}

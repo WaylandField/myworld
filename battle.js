@@ -28,6 +28,7 @@ const statusText = document.querySelector("#status");
 const units = document.querySelector("#units");
 const cards = document.querySelector("#cards");
 const feed = document.querySelector("#feed");
+const bag = document.querySelector("#battle-bag");
 const startButton = document.querySelector("#start");
 const terrain = document.createElement("canvas");
 terrain.width = scene.width;
@@ -134,6 +135,37 @@ function drawRaider(context, unit) {
   }
 }
 
+let aimFromBag = false;
+let bagItems = [];
+let bagControls = [];
+
+function refreshBag() {
+  const state = islandProgress.read();
+  bagItems = state.bag;
+  const summary = document.createElement("span");
+  summary.textContent = "水晶 " + state.crystals + " · 战斗书包 " + bagItems.length + " / " + islandProgress.capacity;
+  bag.replaceChildren(summary);
+  if (!bagItems.length) {
+    const farm = document.createElement("a");
+    farm.href = "index.html#farm";
+    farm.textContent = "前往种植区";
+    bag.append(farm);
+  }
+  bagControls = [...new Set(bagItems)].map(id => {
+    const crop = islandProgress.crops.find(item => item.id === id);
+    const unit = teams[0].find(item => item.id === id);
+    const count = bagItems.filter(item => item === id).length;
+    const control = document.createElement("button");
+    control.type = "button";
+    control.textContent = crop.name + " × " + count;
+    control.title = unit.name + " · " + unit.skill;
+    control.setAttribute("aria-label", crop.name + " × " + count + "，发动" + unit.name + "的" + unit.skill);
+    control.onclick = () => chooseCard(unit, true);
+    bag.append(control);
+    return { control, unit };
+  });
+}
+
 function setup() {
   phase = "setup";
   elapsed = 0;
@@ -141,16 +173,23 @@ function setup() {
   effects = [];
   selected = null;
   aim = null;
+  aimFromBag = false;
+  const progress = islandProgress.read();
   feed.replaceChildren();
   teams = [order.map(index => allies[index]), enemies].map((roster, team) =>
-    roster.map((spec, slot) => ({
-      ...spec, team, slot, health: spec.hp, energy: 40, shield: 0,
-      fog: 0, stunned: 0, attackAt: 1 + slot * .2, specialAt: spec.first,
-      cast: null, hitUntil: 0, attackEffect: 0, displaced: 0,
-      x: positions[team][slot][0], y: positions[team][slot][1]
-    }))
+    roster.map((spec, slot) => {
+      const trained = team ? 0 : islandProgress.rank(progress, spec.id);
+      const hp = spec.hp + 8 * trained;
+      return {
+        ...spec, hp, power: spec.power + trained, team, slot, health: hp, energy: 40, shield: 0,
+        fog: 0, stunned: 0, attackAt: 1 + slot * .2, specialAt: spec.first,
+        cast: null, hitUntil: 0, attackEffect: 0, displaced: 0,
+        x: positions[team][slot][0], y: positions[team][slot][1]
+      };
+    })
   );
   createControls();
+  refreshBag();
   sync();
 }
 
@@ -174,7 +213,7 @@ function createControls() {
     tag.style.top = (unit.y + 7) / 5.4 + "%";
     tag.append(unit.name, meter());
     tag.onclick = () => {
-      if (aim && targetChoices(aim).includes(unit)) castSkill(aim, unit);
+      if (aim && targetChoices(aim).includes(unit)) castSkill(aim, unit, aimFromBag);
     };
     unit.tag = tag;
     units.append(tag);
@@ -218,21 +257,22 @@ function swap(first, second) {
   teams[0][second].card.focus();
 }
 
-function chooseCard(unit) {
-  if (phase === "setup") {
+function chooseCard(unit, fromBag = false) {
+  if (phase === "setup" && !fromBag) {
     if (selected !== null && selected !== unit.slot) return swap(selected, unit.slot);
     selected = selected === unit.slot ? null : unit.slot;
     sync();
     return;
   }
-  if (phase !== "combat" || !canCast(unit)) return;
+  if (phase !== "combat" || !canCast(unit, fromBag)) return;
   if (unit.id === "sauropod" || unit.id === "tri") {
-    aim = aim === unit ? null : unit;
+    aim = aim === unit && aimFromBag === fromBag ? null : unit;
+    aimFromBag = fromBag;
     sync();
     if (aim) targetChoices(aim)[0]?.tag.focus();
     return;
   }
-  castSkill(unit, targetFor(unit));
+  castSkill(unit, targetFor(unit), fromBag);
 }
 
 function targetChoices(unit) {
@@ -250,12 +290,17 @@ function targetFor(unit) {
   )[0];
 }
 
-function canCast(unit) {
-  return unit.health > 0 && unit.energy >= 100 && unit.stunned <= elapsed;
+function canCast(unit, fromBag = false) {
+  const ready = fromBag ? bagItems.includes(unit.id) : unit.energy >= 100;
+  return unit.health > 0 && ready && unit.stunned <= elapsed;
 }
 
 function sync() {
-  if (aim && !canCast(aim)) aim = null;
+  if (aim && !canCast(aim, aimFromBag)) aim = null;
+  for (const { control, unit } of bagControls) {
+    control.disabled = phase !== "combat" || !canCast(unit, true);
+    control.setAttribute("aria-pressed", String(aimFromBag && aim === unit));
+  }
   const targets = aim ? targetChoices(aim) : [];
   for (const unit of teams.flat()) {
     const activeTarget = targets.includes(unit);
@@ -334,10 +379,17 @@ function interrupt(unit, duration) {
   unit.stunned = Math.max(unit.stunned, elapsed + duration);
 }
 
-function castSkill(unit, target) {
-  if (!canCast(unit)) return;
+function castSkill(unit, target, fromBag = false) {
+  if (!canCast(unit, fromBag) || !target?.health) return;
+  if (fromBag) {
+    if (!islandProgress.use(unit.id)) {
+      refreshBag();
+      sync();
+      return;
+    }
+    refreshBag();
+  } else unit.energy = 0;
   aim = null;
-  unit.energy = 0;
   report(unit.name + "施放「" + unit.skill + "」。");
   if (unit.id === "rex") {
     const opponents = living(1);
@@ -412,7 +464,12 @@ function resolveEnemyCast(unit) {
 function result() {
   const remaining = teams.map((_, team) => living(team).length);
   if (remaining.every(Boolean)) return false;
+  const wasCombat = phase === "combat";
   phase = remaining[0] ? "victory" : remaining[1] ? "defeat" : "draw";
+  if (wasCombat && phase === "victory") {
+    report("获得 " + islandProgress.reward() + " 水晶。");
+    refreshBag();
+  }
   aim = null;
   return true;
 }
@@ -569,6 +626,7 @@ function frame(now) {
 }
 
 startButton.onclick = () => {
+  setup();
   phase = "combat";
   selected = null;
   report("战斗开始。");
@@ -577,12 +635,20 @@ startButton.onclick = () => {
 document.querySelector("#reset").onclick = setup;
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape" || !aim) return;
-  const card = aim.card;
+  const card = aimFromBag ? bagControls.find(item => item.unit === aim)?.control : aim.card;
   aim = null;
   sync();
-  card.focus();
+  card?.focus();
 });
 
+addEventListener("storage", event => {
+  if (event.key !== islandProgress.key) return;
+  if (phase === "setup") setup();
+  else {
+    refreshBag();
+    sync();
+  }
+});
 drawTerrain();
 setup();
 requestAnimationFrame(frame);

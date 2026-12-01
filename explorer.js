@@ -63,6 +63,14 @@ function buildExplorer() {
     }
   }
 
+  function arc(mesh,x,y,z,width,curve,color,thickness=.009){
+    for(let i=0;i<=10;i++){
+      const t=i/5-1;
+      oval(mesh,[x+t*width,y+curve*(1-t*t),z+.017*t*t],
+        [thickness,thickness,.009],color,6,4);
+    }
+  }
+
   const {body}=meshes;
   const {skin,blush,hair,hairLight,coral,trim,cream,teal,darkTeal,boot,leather,eye,ink,white}=colors;
   garment(body,[
@@ -92,15 +100,44 @@ function buildExplorer() {
     oval(body,[side*.31,1.88,-.045],[.07,.093,.07],skin);
     oval(body,[side*.314,1.76,-.029],[.066,.152,.104],hairLight);
     oval(body,[side*.225,1.82,-.273],[.055,.022,.021],blush,10,5);
-    oval(body,[side*.124,1.909,-.318],[.082,.077,.029],ink,14,8);
-    oval(body,[side*.124,1.900,-.339],[.071,.061,.022],white,14,8);
-    oval(body,[side*.120,1.897,-.354],[.043,.055,.023],eye,12,8);
-    oval(body,[side*.115,1.913,-.374],[.021,.026,.008],ink,10,6);
-    oval(body,[side*.120-.016,1.932,-.380],[.015,.016,.006],white,8,5);
-    oval(body,[side*.124,2.008,-.305],[.060,.013,.013],hair,10,5);
   }
   oval(body,[0,1.856,-.345],[.034,.031,.031],skin,10,6);
-  oval(body,[0,1.789,-.328],[.042,.014,.013],0xad5c57,10,5);
+
+  for(const mood of ["calm","happy","excited","surprised","nervous","sad"]){
+    const mesh=meshes[mood]=[];
+    for(const side of [-1,1]){
+      const x=side*.124;
+      if(mood==="happy"){
+        arc(mesh,x,1.911,-.354,.063,.026,ink,.012);
+      }else{
+        const tall=mood==="surprised"?.081:mood==="nervous"?.069:mood==="sad"?.045:.061;
+        oval(mesh,[x,1.905,-.331],[.074,tall+.010,.024],ink,12,8);
+        oval(mesh,[x,1.903,-.350],[.064,tall,.018],white,12,8);
+        const gaze=mood==="sad"?-.015:0;
+        oval(mesh,[x,1.901+gaze,-.366],[.033,tall*.77,.012],eye,10,6);
+        oval(mesh,[x,1.905+gaze,-.377],[.018,tall*.40,.007],ink,8,6);
+        oval(mesh,[x-.012,1.925+gaze,-.382],[.010,.011,.004],white,8,5);
+      }
+      const raised=mood==="surprised"||mood==="excited";
+      if(mood==="sad" || mood==="nervous"){
+        for(let i=0;i<=8;i++){
+          const t=i/4-1;
+          oval(mesh,[x+side*t*.054,2.012-t*.022,-.327],[.011,.010,.010],hair,6,4);
+        }
+      }else{
+        arc(mesh,x,2.012+(raised?.016:0),-.338,.052,raised?.015:.008,hair);
+      }
+    }
+    if(mood==="surprised"){
+      oval(mesh,[0,1.785,-.344],[.037,.045,.018],ink,12,8);
+    }else if(mood==="excited"){
+      oval(mesh,[0,1.784,-.344],[.066,.042,.018],ink,14,8);
+      oval(mesh,[0,1.769,-.360],[.035,.012,.008],blush,10,5);
+    }else{
+      const curve={calm:-.007,happy:-.029,nervous:.003,sad:.022}[mood];
+      arc(mesh,0,1.791,-.344,mood==="happy"?.067:.047,curve,0xad5c57,.011);
+    }
+  }
   for(const [x,y,z,w,h] of [[-.215,2.073,-.255,.113,.133],[-.093,2.122,-.287,.118,.095],
     [.046,2.152,-.281,.13,.077],[.175,2.112,-.25,.129,.101],[.255,2.043,-.20,.087,.126]]){
     oval(body,[x,y,z],[w,h,.086],hairLight,12,8);

@@ -9,7 +9,10 @@
 <script defer src="explorer.js"></script>
 <script defer src="ocean-life.js"></script>
 <script defer src="island-characters.js"></script>
+<script defer src="island-progress.js"></script>
+<script defer src="island-sounds.js"></script>
 <script defer src="world.js"></script>
+<script defer src="lake-ui.js"></script>
 </head>
 <body>
 <canvas id="world" tabindex="0" aria-label="浮岚岛三维场景"></canvas>
@@ -44,10 +47,40 @@
 <main class="intro" id="intro">
   <p class="eyebrow"><span></span> THE LONELY ISLAND</p>
   <h1>浮岚岛</h1>
-  <p class="description">穿过海风与花丛，沿石阶而上。<br>山顶的天池，藏着一片倒映的天空。</p>
+  <p class="description">穿过海风与花丛，沿石阶而上。<br>沿着瀑布下到湖边，和伙伴一起种植、训练。</p>
   <a class="bestiary-link" href="bestiary.html">战斗图鉴 <span aria-hidden="true">→</span></a>
   <button class="primary" id="explore">踏上岛屿 <span aria-hidden="true">↗</span></button>
 </main>
+<nav class="lake-nav" aria-label="湖区快捷入口">
+  <button id="lake-nearby" type="button" hidden></button>
+  <button id="lake-open" type="button">瀑布湖区</button>
+  <button id="bag-open" type="button">书包</button>
+</nav>
+<dialog id="lake-dialog" aria-labelledby="lake-title">
+  <form method="dialog" class="lake-heading"><h2 id="lake-title">瀑布湖区</h2><button aria-label="关闭">×</button></form>
+  <p id="lake-wallet"></p>
+  <nav id="lake-tabs" aria-label="湖区功能"></nav>
+  <div id="lake-content"></div>
+  <p id="lake-note" role="status"></p>
+</dialog>
+<section id="expression-controls" aria-label="阿汐的情绪和手势" hidden>
+  <output id="expression-status" aria-live="polite">阿汐 · 平静</output>
+  <details id="expression-menu">
+    <summary>表情与手势</summary>
+    <div class="expression-options">
+      <button type="button" data-mood="happy">开心 · 挥手</button>
+      <button type="button" data-mood="excited">兴奋 · 举手欢呼</button>
+      <button type="button" data-mood="surprised">惊讶 · 摊开双手</button>
+      <button type="button" data-mood="nervous">紧张 · 抱紧双臂</button>
+      <button type="button" data-mood="sad">失落 · 垂下双手</button>
+      <button type="button" data-mood="calm">恢复平静</button>
+    </div>
+  </details>
+  <div class="reaction-actions">
+    <button id="greet-pet" type="button" hidden>和伙伴打招呼</button>
+    <button id="reaction-sound" type="button" aria-pressed="true">关闭声音</button>
+  </div>
+</section>
 <p id="encounter" role="status" hidden></p>
 <div class="map-panel">
   <div class="map-caption"><span class="status-dot"></span><span id="location">浮岚岛 · 全岛</span></div>
