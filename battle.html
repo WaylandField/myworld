@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>浮岚岛 · 西岸夜袭</title>
+<link rel="stylesheet" href="battle.css">
+<script defer src="bestiary-art.js"></script>
+<script defer src="battle.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <a href="bestiary.html">← 战斗图鉴</a>
+    <h1>西岸夜袭</h1>
+    <button id="reset" type="button">重新布阵</button>
+  </header>
+  <div class="brief">
+    <p id="status" role="status"></p>
+    <button id="start" type="button">开始战斗</button>
+  </div>
+  <section id="field" aria-label="西岸河口战场">
+    <canvas id="scene" width="1000" height="540" aria-hidden="true"></canvas>
+    <div id="units"></div>
+  </section>
+  <div id="cards" aria-label="我方角色牌"></div>
+  <ol id="feed" aria-label="最新战报"></ol>
+</main>
+</body>
+</html>

@@ -1,0 +1,34 @@
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#111a19;color:#f2e8d2}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#253431,#111a19 66%);min-height:100vh}
+main{max-width:1100px;margin:auto;padding:18px clamp(10px,3vw,34px)}
+header,.brief{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:clamp(1.3rem,4vw,2.3rem);letter-spacing:.12em;margin:0}
+a{color:#ead39e;text-decoration:none}
+a:hover{text-decoration:underline}
+button{font:inherit;color:inherit;cursor:pointer;border:1px solid #63736a;border-radius:6px;background:#293832;padding:.45rem .8rem}
+button:focus-visible,a:focus-visible{outline:2px solid #ffe4a8;outline-offset:3px}
+button:disabled{cursor:default}
+.brief{min-height:48px;color:#dbd6c4;font-size:.9rem}
+.brief p{margin:6px 0}
+#start{background:#dbc085;color:#252217;border-color:#eed3a2;white-space:nowrap;font-weight:700}
+#field{position:relative;isolation:isolate;border:1px solid #526259;border-radius:10px;overflow:hidden;background:#22322f}
+#scene{width:100%;display:block}
+#units{position:absolute;inset:0}
+.unit{position:absolute;transform:translate(-50%,-12%);width:clamp(52px,12%,122px);border:0;background:#111a19dc;padding:3px;color:#f1e9d8;font-size:clamp(8px,1.52vw,13px);line-height:1.1;border-radius:4px;pointer-events:none}
+.unit.enemy{color:#ffd0b8}
+.unit.target{pointer-events:auto;outline:2px solid #ffd184}
+.unit.gone{visibility:hidden}
+.meter{display:block;overflow:hidden;height:4px;background:#111a19;border-radius:4px;margin-top:4px}
+.meter i{height:100%;display:block;background:#93bf92}
+.enemy .meter i{background:#d58262}
+.energy i{background:#e0bd76}
+#cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:10px}
+.card{min-width:0;text-align:left;padding:7px;display:grid;gap:4px;background:#21302b}
+.card canvas{width:100%;height:auto;max-height:66px;object-fit:contain}
+.card strong,.card small{overflow-wrap:anywhere}
+.card small{color:#dfd0ab;font-size:.75rem}
+.card.ready,.card.selected{border-color:#f4cf82;background:#47402e}
+.card.fallen{opacity:.45}
+#feed{min-height:3rem;margin:10px 0;padding-left:1.3rem;font-size:.83rem;color:#d3c9b1}
+@media(max-width:540px){main{padding:12px 6px}.card{padding:4px;font-size:.68rem}.card small{font-size:.61rem}#cards{gap:3px}header button,header a{font-size:.75rem}.brief{font-size:.75rem}}
